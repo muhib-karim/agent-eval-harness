@@ -1,4 +1,18 @@
-<p align="center"><img src="docs/banner.svg" alt="agent-eval-harness: compare coding models and agent CLIs on the same tasks" width="100%"></p>
+<p align="center"><img src="docs/assets/brand/banner.png" alt="agent-eval-harness: compare coding models and agent CLIs on the same tasks" width="100%"></p>
+
+<!-- vet-brand-kit:start -->
+<p align="center">
+  <img src="docs/assets/brand/logo.svg" alt="Agent Eval Harness logo" width="60" height="60">
+</p>
+
+<p align="center">
+  <a href="https://muhib-karim.github.io/agent-eval-harness/"><img src="docs/assets/brand/btn-site.svg" alt="Live Report Site"></a>
+  <a href="#quickstart"><img src="docs/assets/brand/btn-quickstart.svg" alt="Quickstart"></a>
+  <a href="#architecture"><img src="docs/assets/brand/btn-architecture.svg" alt="Architecture"></a>
+  <a href="SECURITY.md"><img src="docs/assets/brand/btn-security.svg" alt="Security"></a>
+</p>
+<!-- vet-brand-kit:end -->
+
 
 <p align="center"><b>Compare coding models and agent CLIs on the same tasks, graded by tests they never see.</b></p>
 
@@ -25,6 +39,13 @@ solve every attempt ([results](#measured-results), [methodology](results/2026-10
 [live report](https://muhib-karim.github.io/agent-eval-harness/),
 [raw attempts](results/2026-10-21-measured/)). The 17 October run is kept as
 [history](#earlier-run-17-october-2026).
+
+
+<!-- vet-poster:start -->
+<p align="center">
+  <img src="docs/assets/brand/poster.png" alt="Agent Eval Harness architecture overview" width="100%">
+</p>
+<!-- vet-poster:end -->
 
 ## Contents
 
