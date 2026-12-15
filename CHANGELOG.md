@@ -8,6 +8,21 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Optional native Rust accelerator crate (`rust/eval_fast/`, PyO3 + Rayon + fat LTO) wired
+  transparently via `agent_eval._accel` with 100% parity pure-Python fallback
+  (`AGENT_EVAL_PURE_PYTHON=1`):
+  - Rayon-parallel JSONL evidence validation (`validate_jsonl_evidence`, 7.6x) and end-to-end
+    summarization (`summarize_jsonl`, wired into `agent-eval report`, 9.4x on 20k attempts).
+  - Cancellation-free Stirling log-gamma unbiased `pass@k` combinatorics (`pass_at_k`,
+    `pass_at_k_batch`, 48.2x on 50k large `n/k` triples) with exact `c/n` at `k=1`.
+  - CPython MT19937-compatible bootstrap CIs (`bootstrap_mean_ci_batch`, 45.2x) and Acklam Wilson
+    score intervals (`wilson_ci`, `wilson_ci_batch`, 5.0x) with exact `0`/`1` endpoint clamping.
+  - Zero-allocation streaming SHA-256 JSONL evidence chaining (`compute_evidence_chain`,
+    `verify_evidence_chain`, 2.6x), Rayon-parallel 64 KB chunked manifest hashing
+    (`hash_manifest_files`, 5.1x), and canonical Myers line-diff fingerprinting
+    (`unified_diff_hash`, 13.0x).
+- Reproducible benchmark script (`benchmarks/bench_rust_accel.py`) and Rust-vs-Python parity +
+  edge-case test suite (`tests/test_rust_accel.py`).
 - Container-per-attempt isolation: `agent-eval run --isolation docker`, or a top-level
   `isolation:` block in the run config (the flag overrides `isolation.mode`). The `cli` agent
   command and the hidden-test grading each run in a fresh container with no network (`bridge` is
@@ -91,6 +106,14 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- Report rendering (`render_report` for Markdown and HTML) now pre-indexes per-task and
+  per-category scores in O(1) and caches the compiled Jinja2 template instead of O(M × T²) nested
+  scans and per-call template recompilation.
+- Critical run artifacts (`config.resolved.yaml`, `metadata.json`, `summary.json`, `report.html`,
+  and CLI `--out` outputs) are written atomically via `mkstemp` + `fsync` + `os.replace`.
+- Engine startup pre-sorts secret redaction tokens once, hoists `MockOptions` validation out of
+  per-task loops, and hashes task manifests in streaming parallel chunks; `summarize()` performs
+  single-pass validation and outcome counting.
 - `--resume` no longer corrupts `results.jsonl` when the interrupted run lost only the final
   newline: the next record used to be appended to the same line, the resume exited 0, and the
   file could no longer be loaded. A half-written final line is now truncated in place instead of

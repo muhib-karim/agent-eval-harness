@@ -351,6 +351,52 @@ flowchart LR
 
 Runtime dependencies: pydantic, PyYAML, httpx, jinja2. pytest is the optional `grade` extra.
 
+## Native Rust Accelerator (`eval_fast`)
+
+An optional PyO3 + Rayon native extension lives in [`rust/eval_fast/`](rust/eval_fast/) and is
+loaded transparently by [`src/agent_eval/_accel.py`](src/agent_eval/_accel.py) with a 100% parity
+pure-Python fallback (force the pure-Python backend anytime with `AGENT_EVAL_PURE_PYTHON=1`).
+
+- **Parallel JSONL validation & end-to-end summarization:** Rayon-parallel `serde_json` parsing,
+  strict schema/uniqueness validation (`validate_jsonl_evidence`), and zero-FFI-amplification
+  aggregation (`summarize_jsonl`, wired into `agent-eval report`).
+- **Exact cancellation-free `pass@k` combinatorics:** Exact `c/n` for `k=1`, Kahan-compensated
+  symmetric products for `min(c, k) <= 256`, and O(1) cancellation-free Stirling log-gamma for
+  large `n/k`.
+- **CPython MT19937-compatible bootstrap & Wilson score CIs:** Exact bit-parity seeded bootstrap
+  resampling (parallelized across models via Rayon) plus Acklam-approximated Wilson intervals with
+  exact boundary clamping at `0` and `n`.
+- **Tamper-evident provenance & manifest hashing:** Zero-allocation streaming SHA-256 JSONL
+  evidence chaining (`compute_evidence_chain`, `verify_evidence_chain`), Rayon-parallel 64 KB
+  chunked manifest hashing (`hash_manifest_files`), and canonical Myers line-diff fingerprinting
+  (`unified_diff_hash`).
+- **Python hot-path & durability hardening:** O(1) task/category report lookups (eliminating
+  O(M × T²) scans in Markdown and Jinja2 HTML rendering), cached Jinja2 template compilation,
+  single-pass `summarize()` validation, hoisted mock option validation, pre-sorted secret redaction,
+  and crash-safe atomic writes (`mkstemp` + `fsync` + `os.replace`) for `config.resolved.yaml`,
+  `metadata.json`, `summary.json`, `report.html`, and CLI `--out` files.
+
+Build and install the native wheel (requires Rust toolchain + `maturin`):
+
+```sh
+cd rust/eval_fast && maturin build --release && pip install target/wheels/eval_fast-*.whl
+python benchmarks/bench_rust_accel.py
+```
+
+Measured on Linux x86_64 (8 vCPU, Python 3.13, `rustc 1.100.1`, `opt-level = 3`, `lto = "fat"`),
+reproducible via [`benchmarks/bench_rust_accel.py`](benchmarks/bench_rust_accel.py):
+
+| Workload | Pure Python (ms) | Rust `eval_fast` (ms) | Speedup |
+| --- | ---: | ---: | ---: |
+| Unbiased `pass@k` batch (50,000 large `n/k`) | 624.48 | 12.96 | **48.2x** |
+| Bootstrap CI batch (16 models × 100 tasks × 2,000 resamples) | 292.57 | 6.47 | **45.2x** |
+| Canonical Myers diff hash (1,500 lines, 60 edits) | 4.41 | 0.34 | **13.0x** |
+| JSONL end-to-end summarize (20,000 attempts) | 577.36 | 61.67 | **9.4x** |
+| JSONL strict validate (20,000 attempts) | 184.86 | 24.18 | **7.6x** |
+| Parallel manifest SHA-256 (128 × 64 KB files) | 8.37 | 1.63 | **5.1x** |
+| Wilson score CI batch (100,000 intervals) | 135.53 | 27.17 | **5.0x** |
+| SHA-256 evidence chain (20,000 lines) | 25.81 | 9.81 | **2.6x** |
+
 ## Measured results
 
 ### 21 October 2026: six models, 16 tasks, three repeats
@@ -525,8 +571,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and
 [CHANGELOG.md](CHANGELOG.md).
 
 ```text
-src/agent_eval/        package: cli, engine, grader, isolation, retry, process, results, stats,
-                       report, context_compare, specs
+src/agent_eval/        package: _accel, cli, engine, grader, isolation, retry, process, results,
+                       stats, report, context_compare, specs
+rust/eval_fast/        optional PyO3 + Rayon native Rust accelerator crate
+benchmarks/            reproducible pure-Python vs Rust benchmark harness
   runners/             Runner protocol + registry, HTTP adapters, CLI runner + presets, mock
   templates/           self-contained HTML report template
 tasks/<id>/            task.yaml, hidden_tests.py (+ starter.py for bug-fix tasks)
@@ -539,7 +587,7 @@ docs/                  reference.md, context-engineering.md, sample report, bann
 
 ## Tech stack
 
-- **Language:** Python
+- **Languages:** Python, Rust (optional PyO3 + Rayon accelerator)
 - **Frameworks and tools:** Pydantic, httpx, pytest, Ruff, mypy, Docker
 - **CI:** GitHub Actions
 

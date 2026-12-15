@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import html
 import re
+from collections import Counter
+from functools import lru_cache
 from importlib.resources import files
 from typing import Literal
 
-from jinja2 import Environment, StrictUndefined, select_autoescape
+from jinja2 import Environment, StrictUndefined, Template, select_autoescape
 
 from agent_eval.results import Summary, summary_json
 
@@ -43,9 +45,24 @@ def _downgraded(summary: Summary) -> list[tuple[str, int, int]]:
     return rows
 
 
+@lru_cache(maxsize=1)
+def _html_template() -> Template:
+    environment = Environment(autoescape=select_autoescape(default=True), undefined=StrictUndefined)
+    environment.filters["usd"] = format_usd
+    environment.filters["pct"] = format_pct
+    environment.filters["heat"] = heat_level
+    environment.filters["count"] = _count
+    source = files("agent_eval").joinpath("templates/report.html").read_text(encoding="utf-8")
+    return environment.from_string(source)
+
+
 def render_report(summary: Summary, fmt: ReportFormat) -> str:
     if fmt == "json":
         return summary_json(summary)
+    task_lookup = {m.model: {s.task_id: s for s in m.tasks} for m in summary.models}
+    category_lookup = {m.model: {c.category: c for c in m.categories} for m in summary.models}
+    category_sizes = Counter(summary.task_categories.values())
+    categories = sorted(category_sizes)
     if fmt == "md":
         boot = summary.bootstrap
         level = f"{boot.confidence:.0%}"
@@ -77,20 +94,19 @@ def render_report(summary: Summary, fmt: ReportFormat) -> str:
         for task in summary.task_ids:
             cells = []
             for model in summary.models:
-                score = next((s for s in model.tasks if s.task_id == task), None)
+                score = task_lookup[model.model].get(task)
                 cells.append(f"{score.passed}/{score.attempts}" if score else "—")
             lines.append(f"| {_md(task)} | " + " | ".join(cells) + " |")
-        categories = sorted(set(summary.task_categories.values()))
         lines.extend(["", "## Pass@1 by category", ""])
         lines.append(
             "| Category | Tasks | " + " | ".join(_md(m.model) for m in summary.models) + " |"
         )
         lines.append("| --- | ---: | " + " | ".join("---:" for _ in summary.models) + " |")
         for category in categories:
-            count = sum(c == category for c in summary.task_categories.values())
+            count = category_sizes[category]
             cells = []
             for model in summary.models:
-                found = next((c for c in model.categories if c.category == category), None)
+                found = category_lookup[model.model].get(category)
                 cells.append(f"{found.pass_at_1:.1%}" if found else "—")
             lines.append(f"| {_md(category)} | {count} | " + " | ".join(cells) + " |")
         if summary.comparisons:
@@ -136,21 +152,14 @@ def render_report(summary: Summary, fmt: ReportFormat) -> str:
         return "\n".join(lines) + "\n"
     if fmt != "html":
         raise ValueError(f"unsupported report format: {fmt}")
-    environment = Environment(autoescape=select_autoescape(default=True), undefined=StrictUndefined)
-    environment.filters["usd"] = format_usd
-    environment.filters["pct"] = format_pct
-    environment.filters["heat"] = heat_level
-    environment.filters["count"] = _count
-    template = files("agent_eval").joinpath("templates/report.html").read_text(encoding="utf-8")
     max_time = max(t for m in summary.models for t in m.wall_times_s) or 1
-    categories = sorted(set(summary.task_categories.values()))
-    return environment.from_string(template).render(
+    return _html_template().render(
         summary=summary,
         max_time=max_time,
         categories=categories,
-        category_sizes={
-            name: sum(c == name for c in summary.task_categories.values()) for name in categories
-        },
+        category_sizes=category_sizes,
+        category_lookup=category_lookup,
+        task_lookup=task_lookup,
         level=f"{summary.bootstrap.confidence:.0%}",
         downgraded=_downgraded(summary),
     )

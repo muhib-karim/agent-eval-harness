@@ -1,17 +1,26 @@
-"""Versioned attempts and task-macro-averaged comparison statistics."""
+"""Versioned attempts, provenance verification, and task-macro-averaged statistics."""
 
 from __future__ import annotations
 
 import json
-import math
 import statistics
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import Field, model_validator
 
+from agent_eval._accel import (
+    fast_aggregate_jsonl_file,
+    fast_compute_evidence_chain,
+    fast_hash_files,
+    fast_pass_at_k,
+    fast_pass_at_k_batch,
+    fast_unified_diff_hash,
+    fast_validate_jsonl_file,
+)
 from agent_eval.grader import Outcome
 from agent_eval.isolation import IsolationMode, IsolationRecord
 from agent_eval.specs import StrictModel
@@ -19,7 +28,7 @@ from agent_eval.stats import (
     DEFAULT_CONFIDENCE,
     DEFAULT_RESAMPLES,
     DEFAULT_SEED,
-    bootstrap_mean_ci,
+    bootstrap_mean_ci_batch,
     paired_bootstrap_diff,
 )
 
@@ -142,15 +151,41 @@ class Summary(StrictModel):
 
 def pass_at_k(n: int, c: int, k: int) -> float:
     """Unbiased estimator: 1 - choose(n-c, k) / choose(n, k)."""
-    if not 0 <= c <= n or not 1 <= k <= n:
-        raise ValueError("require 0 <= c <= n and 1 <= k <= n")
-    if k == 1:
-        # Exactly the pass rate; the log form below is one ulp off for rates such as 1/3.
-        return c / n
-    if n - c < k:
-        return 1.0
-    # Stable when c/n is small; avoid subtracting nearly equal floating values.
-    return -math.expm1(sum(math.log1p(-c / (n - i)) for i in range(k)))
+    return fast_pass_at_k(n, c, k)
+
+
+def pass_at_k_batch(triples: Sequence[tuple[int, int, int]]) -> list[float]:
+    """Compute unbiased pass@k for a batch of ``(n, c, k)`` triples."""
+    return fast_pass_at_k_batch(triples)
+
+
+def compute_evidence_chain(path: Path) -> tuple[int, str]:
+    """Return ``(record_count, sha256_chain_head)`` for a ``results.jsonl`` file."""
+    return fast_compute_evidence_chain(path)
+
+
+def verify_evidence_chain(path: Path, expected_head: str) -> bool:
+    """Verify that ``path`` reproduces ``expected_head`` under chained SHA-256 hashing."""
+    _, actual_head = compute_evidence_chain(path)
+    return actual_head == expected_head
+
+
+def hash_manifest_files(paths: Sequence[Path]) -> dict[str, str]:
+    """Stream-hash manifest files with SHA-256 (parallelized when Rust engine is active)."""
+    return fast_hash_files(paths)
+
+
+def unified_diff_hash(old_text: str, new_text: str) -> tuple[str, int, int, int]:
+    """Return ``(sha256_hex, added, removed, unchanged)`` for a canonical line diff."""
+    return fast_unified_diff_hash(old_text, new_text)
+
+
+def validate_jsonl_evidence(path: Path) -> int:
+    """Strictly validate every attempt in a ``results.jsonl`` file and return record count."""
+    count = fast_validate_jsonl_file(path)
+    if count is not None:
+        return count
+    return len(load_attempts(path))
 
 
 def load_attempts(path: Path) -> list[Attempt]:
@@ -178,48 +213,69 @@ def load_attempts(path: Path) -> list[Attempt]:
     return attempts
 
 
-def summarize(
-    attempts: list[Attempt],
+def summarize_jsonl(
+    path: Path,
     ks: tuple[int, ...] = (1, 2, 5, 10),
     *,
     seed: int = DEFAULT_SEED,
     resamples: int = DEFAULT_RESAMPLES,
     confidence: float = DEFAULT_CONFIDENCE,
 ) -> Summary:
-    if not attempts or any(k < 1 for k in ks):
+    """Stream, validate, and summarize a ``results.jsonl`` file end-to-end."""
+    if any(k < 1 for k in ks):
         raise ValueError("need attempts and positive k values")
-    if len({row.attempt_id for row in attempts}) != len(attempts):
-        raise ValueError("duplicate attempt id")
-    if len({(row.model, row.task_id, row.repeat) for row in attempts}) != len(attempts):
-        raise ValueError("duplicate model/task/repeat")
-    categories: dict[str, str] = {}
-    for attempt in attempts:
-        category = attempt.category or UNCATEGORIZED
-        if categories.setdefault(attempt.task_id, category) != category:
-            raise ValueError(f"task {attempt.task_id} has conflicting categories")
-    grouped: dict[str, list[Attempt]] = defaultdict(list)
-    for attempt in attempts:
-        grouped[attempt.model].append(attempt)
+    agg = fast_aggregate_jsonl_file(path)
+    if agg is None:
+        return summarize(
+            load_attempts(path), ks, seed=seed, resamples=resamples, confidence=confidence
+        )
+    total_attempts, cat_pairs, raw_models = agg
+    categories = dict(cat_pairs)
+    sorted_ks = sorted(set(ks) | {1})
+
+    per_model_scores: list[list[TaskScore]] = []
+    boot_inputs: list[list[float]] = []
+    for _head, tail in raw_models:
+        task_tuples = tail[8]
+        scores = [
+            TaskScore(task_id=tid, attempts=att, passed=pas, pass_at_1=pas / att)
+            for tid, att, pas in task_tuples
+        ]
+        per_model_scores.append(scores)
+        boot_inputs.append([s.pass_at_1 for s in scores])
+
+    cis = bootstrap_mean_ci_batch(
+        boot_inputs, seed=seed, resamples=resamples, confidence=confidence
+    )
+
     models: list[ModelSummary] = []
-    for model, items in sorted(grouped.items()):
-        tasks: dict[str, list[Attempt]] = defaultdict(list)
-        for item in items:
-            tasks[item.task_id].append(item)
-        scores = []
-        for task, rows in sorted(tasks.items()):
-            passed = sum(row.outcome == "pass" for row in rows)
-            scores.append(
-                TaskScore(
-                    task_id=task, attempts=len(rows), passed=passed, pass_at_1=passed / len(rows)
-                )
-            )
+    for (head, tail), scores, ci in zip(raw_models, per_model_scores, cis, strict=True):
+        (
+            model_name,
+            attempts_cnt,
+            passed_cnt,
+            outcomes_tuple,
+            mean_wt,
+            median_wt,
+            wall_times_s,
+        ) = head
+        (
+            in_tok,
+            out_tok,
+            cost_usd,
+            in_rep,
+            out_rep,
+            cost_rep,
+            retries,
+            iso_list,
+            _task_tuples,
+        ) = tail
+        min_attempts = min(s.attempts for s in scores)
         estimates = {
             k: statistics.mean(pass_at_k(s.attempts, s.passed, k) for s in scores)
-            for k in sorted(set(ks) | {1})
-            if all(s.attempts >= k for s in scores)
+            for k in sorted_ks
+            if min_attempts >= k
         }
-        # Pass@1 decides the ranking, so it is averaged exactly: models with the same rate
-        # get the same float and fall through to the wall-time tie-break.
         exact = sum((Fraction(s.passed, s.attempts) for s in scores), Fraction(0)) / len(scores)
         estimates[1] = float(exact)
         by_category: dict[str, list[TaskScore]] = defaultdict(list)
@@ -235,10 +291,130 @@ def summarize(
             )
             for name, rows in sorted(by_category.items())
         ]
-        ci = bootstrap_mean_ci(
-            [s.pass_at_1 for s in scores], seed=seed, resamples=resamples, confidence=confidence
+        models.append(
+            ModelSummary(
+                model=model_name,
+                attempts=attempts_cnt,
+                passed=passed_cnt,
+                outcomes={
+                    "pass": outcomes_tuple[0],
+                    "fail": outcomes_tuple[1],
+                    "error": outcomes_tuple[2],
+                    "timeout": outcomes_tuple[3],
+                },
+                pass_at_1=estimates[1],
+                pass_at_k=estimates,
+                pass_at_1_ci=ci,
+                mean_wall_time_s=mean_wt,
+                median_wall_time_s=median_wt,
+                wall_times_s=wall_times_s,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                cost_usd=cost_usd,
+                input_tokens_reported=in_rep,
+                output_tokens_reported=out_rep,
+                cost_reported=cost_rep,
+                retries=retries,
+                isolation=[
+                    IsolationUsage(
+                        requested=cast(IsolationMode, req),
+                        used=cast(IsolationMode, used),
+                        attempts=cnt,
+                    )
+                    for req, used, cnt in iso_list
+                ],
+                tasks=scores,
+                categories=category_scores,
+            )
         )
+    models.sort(key=lambda m: (-m.pass_at_1, m.mean_wall_time_s, m.model))
+    return Summary(
+        attempts=total_attempts,
+        task_ids=list(categories),
+        task_categories=categories,
+        models=models,
+        bootstrap=BootstrapInfo(seed=seed, resamples=resamples, confidence=confidence),
+        comparisons=compare_overlapping(
+            models, seed=seed, resamples=resamples, confidence=confidence
+        ),
+    )
+
+
+def summarize(
+    attempts: list[Attempt],
+    ks: tuple[int, ...] = (1, 2, 5, 10),
+    *,
+    seed: int = DEFAULT_SEED,
+    resamples: int = DEFAULT_RESAMPLES,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> Summary:
+    if not attempts or any(k < 1 for k in ks):
+        raise ValueError("need attempts and positive k values")
+    seen_ids: set[str] = set()
+    seen_identities: set[tuple[str, str, int]] = set()
+    categories: dict[str, str] = {}
+    grouped: dict[str, list[Attempt]] = defaultdict(list)
+    for attempt in attempts:
+        if attempt.attempt_id in seen_ids:
+            raise ValueError("duplicate attempt id")
+        seen_ids.add(attempt.attempt_id)
+        identity = (attempt.model, attempt.task_id, attempt.repeat)
+        if identity in seen_identities:
+            raise ValueError("duplicate model/task/repeat")
+        seen_identities.add(identity)
+        category = attempt.category or UNCATEGORIZED
+        if categories.setdefault(attempt.task_id, category) != category:
+            raise ValueError(f"task {attempt.task_id} has conflicting categories")
+        grouped[attempt.model].append(attempt)
+
+    sorted_ks = sorted(set(ks) | {1})
+    grouped_sorted = sorted(grouped.items())
+    per_model_scores: list[list[TaskScore]] = []
+    boot_inputs: list[list[float]] = []
+    for _model, items in grouped_sorted:
+        tasks: dict[str, list[Attempt]] = defaultdict(list)
+        for item in items:
+            tasks[item.task_id].append(item)
+        scores = []
+        for task, rows in sorted(tasks.items()):
+            passed = sum(row.outcome == "pass" for row in rows)
+            scores.append(
+                TaskScore(
+                    task_id=task, attempts=len(rows), passed=passed, pass_at_1=passed / len(rows)
+                )
+            )
+        per_model_scores.append(scores)
+        boot_inputs.append([s.pass_at_1 for s in scores])
+
+    cis = bootstrap_mean_ci_batch(
+        boot_inputs, seed=seed, resamples=resamples, confidence=confidence
+    )
+
+    models: list[ModelSummary] = []
+    for (model, items), scores, ci in zip(grouped_sorted, per_model_scores, cis, strict=True):
+        min_attempts = min(s.attempts for s in scores)
+        estimates = {
+            k: statistics.mean(pass_at_k(s.attempts, s.passed, k) for s in scores)
+            for k in sorted_ks
+            if min_attempts >= k
+        }
+        exact = sum((Fraction(s.passed, s.attempts) for s in scores), Fraction(0)) / len(scores)
+        estimates[1] = float(exact)
+        by_category: dict[str, list[TaskScore]] = defaultdict(list)
+        for score in scores:
+            by_category[categories[score.task_id]].append(score)
+        category_scores = [
+            CategoryScore(
+                category=name,
+                tasks=len(rows),
+                attempts=sum(s.attempts for s in rows),
+                passed=sum(s.passed for s in rows),
+                pass_at_1=statistics.mean(s.pass_at_1 for s in rows),
+            )
+            for name, rows in sorted(by_category.items())
+        ]
         times = [row.wall_time_s for row in items]
+        outcome_counts = Counter(r.outcome for r in items)
         ins = [row.input_tokens for row in items if row.input_tokens is not None]
         outs = [row.output_tokens for row in items if row.output_tokens is not None]
         costs = [row.cost_usd for row in items if row.cost_usd is not None]
@@ -248,8 +424,7 @@ def summarize(
                 attempts=len(items),
                 passed=sum(s.passed for s in scores),
                 outcomes={
-                    state: sum(r.outcome == state for r in items)
-                    for state in ("pass", "fail", "error", "timeout")
+                    state: outcome_counts[state] for state in ("pass", "fail", "error", "timeout")
                 },
                 pass_at_1=estimates[1],
                 pass_at_k=estimates,
@@ -296,14 +471,16 @@ def compare_overlapping(
 ) -> list[Comparison]:
     """Paired bootstrap for every model pair whose marginal intervals overlap."""
     comparisons: list[Comparison] = []
+    model_task_maps = [{s.task_id: s.pass_at_1 for s in m.tasks} for m in models]
     for index, first in enumerate(models):
-        for second in models[index + 1 :]:
+        a = model_task_maps[index]
+        for second_index in range(index + 1, len(models)):
+            second = models[second_index]
             (a_low, a_high), (b_low, b_high) = first.pass_at_1_ci, second.pass_at_1_ci
             if a_high < b_low or b_high < a_low:
                 continue
-            a = {s.task_id: s.pass_at_1 for s in first.tasks}
-            b = {s.task_id: s.pass_at_1 for s in second.tasks}
-            shared = set(a) & set(b)
+            b = model_task_maps[second_index]
+            shared = a.keys() & b.keys()
             if not shared:
                 continue
             diff, low, high = paired_bootstrap_diff(

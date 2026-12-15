@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import os
 import platform
@@ -22,13 +21,29 @@ from agent_eval import __version__
 from agent_eval.grader import Grade, check_pytest, grade
 from agent_eval.isolation import IsolationMode, select_isolation
 from agent_eval.report import render_report
-from agent_eval.results import Attempt, summarize
+from agent_eval.results import Attempt, hash_manifest_files, summarize
 from agent_eval.retry import resolve_policy
 from agent_eval.runners import create_runner
 from agent_eval.runners.base import Generation, Runner, RunnerError
 from agent_eval.runners.http import HTTPRunner
 from agent_eval.runners.local import CLIOptions, CLIRunner, MockOptions
 from agent_eval.specs import TaskSpec, discover_tasks, load_config, load_task, task_file
+
+
+def atomic_write_text(path: Path, content: str) -> None:
+    """Write ``content`` to ``path`` via sibling temp file + fsync + atomic replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 async def validate_task(path: Path, reference: Path | None = None) -> Grade:
@@ -162,8 +177,10 @@ async def run_config(
                 if len(os.environ.get(name, "")) >= 8:
                     secrets.append(os.environ[name])
 
+    ordered_secrets = tuple(sorted(set(secrets), key=len, reverse=True))
+
     def redact(value: str) -> str:
-        for secret in sorted(secrets, key=len, reverse=True):
+        for secret in ordered_secrets:
             value = value.replace(secret, "[REDACTED]")
         return value
 
@@ -185,24 +202,40 @@ async def run_config(
     if max_retries is not None:
         resolved["max_retries_override"] = max_retries
     config_text = redact(yaml.safe_dump(resolved, sort_keys=False))
-    hashes: dict[str, dict[str, str]] = {}
+    mock_models = [
+        MockOptions.model_validate(
+            _resolve_options(model.runner, model.options, config_path.parent)
+        )
+        for model in config.models
+        if model.runner == "mock"
+    ]
+    task_sources: dict[str, list[Path]] = {}
+    all_source_paths: list[Path] = []
+    seen_source_paths: set[Path] = set()
     for path, task in tasks:
         sources = [path, *(task_file(path, name) for name in task.hidden_tests)]
         if task.starter is not None:
             sources.append(task_file(path, task.starter))
         if (path.parent / task.reference).is_file():
             sources.append(task_file(path, task.reference))
-        for model in config.models:
-            if model.runner == "mock":
-                mock = MockOptions.model_validate(
-                    _resolve_options(model.runner, model.options, config_path.parent)
-                )
+        for mock in mock_models:
+            if mock.variant == "reference":
                 reference = mock.reference_file(task.id)
-                if mock.variant == "reference" and task.id in mock.fixtures:
+                if task.id in mock.fixtures:
                     sources.append(task_file(path, mock.fixtures[task.id]))
-                elif mock.variant == "reference" and reference and reference.is_file():
+                elif reference and reference.is_file():
                     sources.append(reference)
-        hashes[task.id] = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
+        task_sources[task.id] = sources
+        for src_path in sources:
+            if src_path not in seen_source_paths:
+                seen_source_paths.add(src_path)
+                all_source_paths.append(src_path)
+    all_source_paths.append(config_path)
+    digest_map = hash_manifest_files(all_source_paths)
+    hashes: dict[str, dict[str, str]] = {
+        task_id: {str(p): digest_map[str(p)] for p in sources}
+        for task_id, sources in task_sources.items()
+    }
     metadata = {
         "schema_version": "1.0",
         "harness_version": __version__,
@@ -210,7 +243,7 @@ async def run_config(
         "platform": platform.platform(),
         "started_at": datetime.now(UTC).isoformat(),
         "task_hashes": hashes,
-        "config_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        "config_sha256": digest_map[str(config_path)],
     }
     done: list[Attempt] = []
     if resume and out.exists():
@@ -262,10 +295,8 @@ async def run_config(
         metadata = previous
     else:
         out.mkdir(parents=True, exist_ok=False)
-        (out / "config.resolved.yaml").write_text(config_text, encoding="utf-8")
-    (out / "metadata.json").write_text(
-        redact(json.dumps(metadata, indent=2)) + "\n", encoding="utf-8"
-    )
+        atomic_write_text(out / "config.resolved.yaml", config_text)
+    atomic_write_text(out / "metadata.json", redact(json.dumps(metadata, indent=2)) + "\n")
     recorded = {(row.model, row.task_id, row.repeat) for row in done}
     semaphore = asyncio.Semaphore(config.concurrency)
     attempts: list[Attempt] = list(done)
@@ -360,6 +391,6 @@ async def run_config(
                 await sandbox.sweep()
     attempts.sort(key=lambda row: row.attempt_id)
     summary = summarize(attempts)
-    (out / "summary.json").write_text(render_report(summary, "json"), encoding="utf-8")
-    (out / "report.html").write_text(render_report(summary, "html"), encoding="utf-8")
+    atomic_write_text(out / "summary.json", render_report(summary, "json"))
+    atomic_write_text(out / "report.html", render_report(summary, "html"))
     return attempts

@@ -13,9 +13,9 @@ from pydantic import ValidationError
 
 from agent_eval import __version__
 from agent_eval.context_compare import compare_context
-from agent_eval.engine import run_config, validate_task
+from agent_eval.engine import atomic_write_text, run_config, validate_task
 from agent_eval.report import ReportFormat, render_report
-from agent_eval.results import load_attempts, summarize
+from agent_eval.results import load_attempts, summarize_jsonl
 from agent_eval.specs import discover_tasks
 from agent_eval.stats import DEFAULT_RESAMPLES, DEFAULT_SEED
 
@@ -152,15 +152,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
         elif args.command == "report":
-            summary = summarize(
-                load_attempts(args.results),
+            summary = summarize_jsonl(
+                args.results,
                 tuple(args.k or (1, 2, 5, 10)),
                 seed=args.seed,
                 resamples=args.resamples,
             )
             report = render_report(summary, cast(ReportFormat, args.format))
             if args.out:
-                args.out.write_text(report, encoding="utf-8")
+                atomic_write_text(args.out, report)
             else:
                 print(report, end="")
         elif args.command == "compare-context":
@@ -172,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             text = json.dumps(comparison, indent=2) + "\n"
             if args.out:
-                args.out.write_text(text, encoding="utf-8")
+                atomic_write_text(args.out, text)
             else:
                 print(text, end="")
         elif args.command == "list-tasks":

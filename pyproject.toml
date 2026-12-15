@@ -44,7 +44,7 @@ path = "src/agent_eval/__init__.py"
 
 # Measured-run evidence, screenshots and CI config are not needed to build or test.
 [tool.hatch.build.targets.sdist]
-exclude = ["/results", "/docs/assets", "/.github"]
+exclude = ["/results", "/docs/assets", "/.github", "/rust/*/target"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_eval"]
@@ -69,7 +69,10 @@ exclude = ["^tests/fixtures/"]
 testpaths = ["tests"]
 addopts = "--strict-markers --cov=agent_eval --cov-report=term-missing"
 # A deprecation or an unclosed resource fails the suite instead of scrolling past.
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    "ignore:The configuration option \"asyncio_default_fixture_loop_scope\" is unset:pytest.PytestDeprecationWarning",
+]
 xfail_strict = true
 
 [tool.coverage.run]

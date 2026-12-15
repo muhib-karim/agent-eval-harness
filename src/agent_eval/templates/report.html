@@ -214,7 +214,7 @@ footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line);
 <table class="heatmap">
 <caption id="category-caption">Task-averaged pass@1 per category. Each cell shows the rate and passes/attempts; the colour band repeats the number.</caption>
 <thead><tr><th scope="col">Category</th><th scope="col" class="num">Tasks</th>{% for model in summary.models %}<th scope="col" class="num">{{ model.model }}</th>{% endfor %}</tr></thead>
-<tbody>{% for category in categories %}<tr><th scope="row">{{ category }}</th><td class="num">{{ category_sizes[category] }}</td>{% for model in summary.models %}{% set found = model.categories|selectattr('category', 'equalto', category)|list %}{% if found %}<td class="num heat heat-{{ found[0].pass_at_1|heat }}">{{ found[0].pass_at_1|pct }}<small>{{ found[0].passed }}/{{ found[0].attempts }}</small></td>{% else %}<td class="num">—<span class="visually-hidden">not run</span></td>{% endif %}{% endfor %}</tr>
+<tbody>{% for category in categories %}<tr><th scope="row">{{ category }}</th><td class="num">{{ category_sizes[category] }}</td>{% for model in summary.models %}{% set found = category_lookup[model.model].get(category) %}{% if found %}<td class="num heat heat-{{ found.pass_at_1|heat }}">{{ found.pass_at_1|pct }}<small>{{ found.passed }}/{{ found.attempts }}</small></td>{% else %}<td class="num">—<span class="visually-hidden">not run</span></td>{% endif %}{% endfor %}</tr>
 {% endfor %}</tbody>
 </table>
 </div>
@@ -227,7 +227,7 @@ footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line);
 <table>
 <caption id="task-caption">Passes / attempts per task and model.</caption>
 <thead><tr><th scope="col">Task</th><th scope="col">Category</th>{% for model in summary.models %}<th scope="col" class="num">{{ model.model }}</th>{% endfor %}</tr></thead>
-<tbody>{% for task in summary.task_ids %}<tr><th scope="row">{{ task }}</th><td>{{ summary.task_categories[task] }}</td>{% for model in summary.models %}{% set matching = model.tasks|selectattr('task_id', 'equalto', task)|list %}{% if matching %}<td class="num heat heat-{{ matching[0].pass_at_1|heat }}">{{ matching[0].passed }}/{{ matching[0].attempts }}</td>{% else %}<td class="num">—<span class="visually-hidden">not run</span></td>{% endif %}{% endfor %}</tr>
+<tbody>{% for task in summary.task_ids %}<tr><th scope="row">{{ task }}</th><td>{{ summary.task_categories[task] }}</td>{% for model in summary.models %}{% set matching = task_lookup[model.model].get(task) %}{% if matching %}<td class="num heat heat-{{ matching.pass_at_1|heat }}">{{ matching.passed }}/{{ matching.attempts }}</td>{% else %}<td class="num">—<span class="visually-hidden">not run</span></td>{% endif %}{% endfor %}</tr>
 {% endfor %}</tbody>
 </table>
 </div>

@@ -1,4 +1,4 @@
-"""Seeded task-level bootstrap confidence intervals for task-macro pass rates.
+"""Seeded task-level bootstrap confidence intervals and Wilson score intervals.
 
 Pass@1 is averaged over tasks, so the unit of resampling is the task: each replicate
 draws ``len(tasks)`` tasks with replacement and averages their per-task pass rates.
@@ -9,20 +9,19 @@ than pretending repeated attempts are independent tasks.
 
 from __future__ import annotations
 
-import random
 import statistics
 from collections.abc import Mapping, Sequence
+
+from agent_eval._accel import (
+    fast_bootstrap_mean_ci,
+    fast_bootstrap_mean_ci_batch,
+    fast_wilson_ci,
+    fast_wilson_ci_batch,
+)
 
 DEFAULT_SEED = 20261021
 DEFAULT_RESAMPLES = 2000
 DEFAULT_CONFIDENCE = 0.95
-
-
-def _check(resamples: int, confidence: float) -> None:
-    if resamples < 1:
-        raise ValueError("resamples must be positive")
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between 0 and 1")
 
 
 def percentile(sorted_values: Sequence[float], q: float) -> float:
@@ -45,14 +44,37 @@ def bootstrap_mean_ci(
     confidence: float = DEFAULT_CONFIDENCE,
 ) -> tuple[float, float]:
     """Percentile bootstrap interval for the mean of ``values`` (one value per task)."""
-    _check(resamples, confidence)
-    if not values:
-        raise ValueError("need at least one value")
-    rng = random.Random(seed)
-    n = len(values)
-    means = sorted(statistics.fmean(rng.choices(values, k=n)) for _ in range(resamples))
-    tail = (1 - confidence) / 2
-    return percentile(means, tail), percentile(means, 1 - tail)
+    return fast_bootstrap_mean_ci(values, seed, resamples, confidence)
+
+
+def bootstrap_mean_ci_batch(
+    series: Sequence[Sequence[float]],
+    *,
+    seed: int = DEFAULT_SEED,
+    resamples: int = DEFAULT_RESAMPLES,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> list[tuple[float, float]]:
+    """Compute seeded percentile bootstrap intervals for multiple task-score series."""
+    return fast_bootstrap_mean_ci_batch(series, seed, resamples, confidence)
+
+
+def wilson_ci(
+    passed: int,
+    total: int,
+    *,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> tuple[float, float]:
+    """Wilson score interval for a binomial pass proportion ``passed / total``."""
+    return fast_wilson_ci(passed, total, confidence)
+
+
+def wilson_ci_batch(
+    pairs: Sequence[tuple[int, int]],
+    *,
+    confidence: float = DEFAULT_CONFIDENCE,
+) -> list[tuple[float, float]]:
+    """Vectorized Wilson score intervals for multiple ``(passed, total)`` counts."""
+    return fast_wilson_ci_batch(pairs, confidence)
 
 
 def paired_bootstrap_diff(
