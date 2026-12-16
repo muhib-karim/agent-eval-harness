@@ -48,6 +48,20 @@ jobs:
           cp runs/pages-demo/report.html site/demo/index.html
           agent-eval report runs/pages-demo/results.jsonl --format md > site/demo/report.md
           cp runs/pages-demo/results.jsonl site/demo/results.jsonl
+      - name: Add project badges and supporter footer on Pages deploy
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          bar = '<!-- REPO_BADGES_BAR:START --><div class="repo-badges-bar" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:14px auto 8px;width:100%"><a href="https://github.com/muhib-karim/agent-eval-harness/releases" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/downloads/muhib-karim/agent-eval-harness/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads" style="height:26px"></a><a href="https://github.com/muhib-karim/agent-eval-harness/releases/latest" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/v/release/muhib-karim/agent-eval-harness?style=for-the-badge&color=F6B13E&label=Release" alt="Latest Release" style="height:26px"></a><a href="https://github.com/muhib-karim/agent-eval-harness/stargazers" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/stars/muhib-karim/agent-eval-harness?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars" style="height:26px"></a><a href="https://github.com/muhib-karim/agent-eval-harness/network/members" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/forks/muhib-karim/agent-eval-harness?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks" style="height:26px"></a><a href="https://github.com/muhib-karim/agent-eval-harness/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/github/license/muhib-karim/agent-eval-harness?style=for-the-badge&color=A78BFA&label=License" alt="License" style="height:26px"></a><a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee" style="height:26px"></a></div><!-- REPO_BADGES_BAR:END -->'
+          for rel in ("site/index.html", "site/demo/index.html"):
+              p = Path(rel)
+              if not p.is_file():
+                  continue
+              h = p.read_text(encoding="utf-8")
+              h = h.replace("default-src 'none';", "default-src 'none'; img-src https://img.shields.io;", 1)
+              h = h.replace("</footer>", bar + "\n</footer>", 1)
+              p.write_text(h, encoding="utf-8")
+          PY
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
