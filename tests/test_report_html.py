@@ -144,10 +144,19 @@ def test_self_contained_with_dark_mode_and_mobile_rules() -> None:
     assert "@media (max-width: 640px)" in html
     assert "overflow-x: auto" in html
     assert html.count("<script>") == 1 and "<link" not in html
-    for _, attrs in outline(html).starts:
+    allowed_links = {
+        "https://muhibkarim.me/",
+        "https://buymeacoffee.com/muhib.karim",
+    }
+    for tag, attrs in outline(html).starts:
         assert "src" not in attrs
-        assert (attrs.get("href") or "#").startswith("#")
-    assert "://" not in html and "url(" not in html and "@import" not in html
+        href = attrs.get("href")
+        if href is not None:
+            assert href.startswith("#") or (tag == "a" and href in allowed_links)
+    stripped_html = html
+    for url in allowed_links:
+        stripped_html = stripped_html.replace(f'href="{url}"', "")
+    assert "://" not in stripped_html and "url(" not in html and "@import" not in html
 
 
 def test_hostile_model_names_are_escaped_everywhere() -> None:

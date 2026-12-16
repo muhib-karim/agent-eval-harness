@@ -78,7 +78,10 @@ def test_reports_escape_text_and_include_data(format: str) -> None:
         assert "<style>" in rendered
         # One inline sorting script and no external resources of any kind.
         assert rendered.count("<script") == 1 and "<script src" not in rendered
-        assert "://" not in rendered
+        stripped = rendered.replace('href="https://muhibkarim.me/"', "").replace(
+            'href="https://buymeacoffee.com/muhib.karim"', ""
+        )
+        assert "://" not in stripped
         assert "Leaderboard" in rendered and "Per-task pass matrix" in rendered
     if format == "md":
         assert "&#124;" in rendered
