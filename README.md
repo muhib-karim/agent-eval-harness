@@ -24,6 +24,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/muhib-karim/agent-eval-harness" alt="License: MIT"></a>
   <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg" alt="Python 3.11 | 3.12 | 3.13 | 3.14"></a>
   <a href="https://muhib-karim.github.io/agent-eval-harness/"><img src="https://img.shields.io/badge/results-measured%2021%20Oct%202026-brightgreen.svg" alt="Measured results, 21 Oct 2026"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/agent-eval-harness/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/agent-eval-harness?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/agent-eval-harness?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
 </p>
 
 # agent-eval-harness
@@ -608,6 +612,17 @@ If you use this harness or its results, please cite it using [`CITATION.cff`](CI
 - Reference documentation: [docs/reference.md](docs/reference.md)
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 
+
+## Support
+
+<p align="center">
+  If <strong>agent-eval-harness</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
+</p>
 ## License
 
 MIT. See [LICENSE](LICENSE).
