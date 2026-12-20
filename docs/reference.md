@@ -52,9 +52,11 @@ wall-clock deadline, not a per-read timeout. Redirects are not followed.
 The prompt asks for one Python code block. `extract_code` in `runners/base.py` takes Python-labelled
 fences first, then unlabelled fences, and tolerates a missing closing fence.
 
-Token counts come from the response's `usage` object. Cost is recorded only if the response
-includes `usage.cost_usd`; there is no pricing table. On HTTP errors the recorded error is the
-status code only. Response bodies, headers and URLs are not saved.
+Token counts come from the response's `usage` object. Reported cost is recorded only if the
+response includes `usage.cost_usd`. A separate, optional estimate comes from a versioned pricing
+file passed with `--pricing` (see [Cost estimates](../README.md#cost-estimates)); it is never
+added to or substituted for reported cost. On HTTP errors the recorded error is the status code
+only. Response bodies, headers and URLs are not saved.
 
 Transient failures (HTTP 408, 409, 425, 429, 500, 502, 503, 504, 529 and connection errors) are
 retried with backoff; each retry's reason, such as `http_429` or `ConnectError`, is recorded on
@@ -286,7 +288,7 @@ With `concurrency > 1`, attempts compete for CPU, so it is not a clean latency m
 | --- | --- |
 | 0 | Command completed. A `run` exits 0 even if every attempt failed. |
 | 1 | `validate-task`: the reference did not pass |
-| 2 | Invalid config, task, results file or arguments; I/O error; docker isolation requested but unavailable (without `--allow-local-fallback`); the local fallback with `network: bridge` and no `--force`; a grading interpreter or image that cannot import pytest |
+| 2 | Invalid config, task, pricing file, results file or arguments; I/O error; docker isolation requested but unavailable (without `--allow-local-fallback`); the local fallback with `network: bridge` and no `--force`; a grading interpreter or image that cannot import pytest |
 | 130 | Interrupted. Lines already in `results.jsonl` remain valid. |
 
 ## Library use and custom runners
@@ -304,7 +306,7 @@ markdown = render_report(summarize(attempts), "md")
 ```
 
 `run_config` takes the `run` flags as keyword arguments: `resume`, `isolation`, `max_retries`,
-`allow_local_fallback` and `force`. Like the CLI, it raises `ValueError` before creating the run
+`allow_local_fallback`, `force` and `pricing` (a `PricingTable` from `agent_eval.pricing`). Like the CLI, it raises `ValueError` before creating the run
 directory if docker isolation is requested but unavailable, or if the grading interpreter
 cannot import pytest.
 The host preflight runs once per interpreter per process; a long-lived embedding can call `agent_eval.grader.reset_preflight_cache()` to check again.

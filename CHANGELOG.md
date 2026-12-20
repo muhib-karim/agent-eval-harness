@@ -8,6 +8,14 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Versioned pricing file and cost estimates: `agent-eval run --pricing FILE` and
+  `agent-eval report --pricing FILE` add an **Estimated cost (USD, estimated)** column computed
+  from list prices times provider-reported token counts. It is reported separately from the
+  provider-reported **Cost (USD)** column and never added to or substituted for it. The bundled
+  `pricing/2026-10.yaml` holds October 2026 list prices keyed by the model name recorded in
+  `results.jsonl`. A model without a price or an attempt with an unknown token count shows
+  `unknown`; coverage is reported per model. `summary.json` gains a top-level `pricing` object
+  and per-model `estimated_cost_usd` and `estimated_cost_attempts`; `results.jsonl` is unchanged.
 - Optional native Rust accelerator crate (`rust/eval_fast/`, PyO3 + Rayon + fat LTO) wired
   transparently via `agent_eval._accel` with 100% parity pure-Python fallback
   (`AGENT_EVAL_PURE_PYTHON=1`):

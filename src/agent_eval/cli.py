@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from agent_eval import __version__
 from agent_eval.context_compare import compare_context
 from agent_eval.engine import atomic_write_text, run_config, validate_task
+from agent_eval.pricing import apply_pricing, load_pricing
 from agent_eval.report import ReportFormat, render_report
 from agent_eval.results import load_attempts, summarize_jsonl
 from agent_eval.specs import discover_tasks
@@ -58,10 +59,22 @@ def parser() -> argparse.ArgumentParser:
         help="retries per HTTP request after transient provider errors; overrides "
         "retry.max_retries (0 to 10)",
     )
+    run.add_argument(
+        "--pricing",
+        type=Path,
+        help="add list-price cost estimates from a versioned pricing file, in a separate "
+        "column labelled estimated",
+    )
     report = sub.add_parser("report", help="render saved attempts")
     report.add_argument("results", type=Path)
     report.add_argument("--format", choices=["md", "html", "json"], default="md")
     report.add_argument("--out", type=Path)
+    report.add_argument(
+        "--pricing",
+        type=Path,
+        help="add list-price cost estimates from a versioned pricing file, in a separate "
+        "column labelled estimated",
+    )
     report.add_argument("--k", type=int, action="append", help="pass@k to include; repeatable")
     report.add_argument(
         "--seed", type=int, default=DEFAULT_SEED, help="bootstrap seed (default: %(default)s)"
@@ -135,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
                     max_retries=args.max_retries,
                     allow_local_fallback=args.allow_local_fallback,
                     force=args.force,
+                    pricing=load_pricing(args.pricing) if args.pricing else None,
                 )
             )
             passed = sum(row.outcome == "pass" for row in attempts)
@@ -158,6 +172,10 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
                 resamples=args.resamples,
             )
+            if args.pricing:
+                summary = apply_pricing(
+                    summary, load_pricing(args.pricing), load_attempts(args.results)
+                )
             report = render_report(summary, cast(ReportFormat, args.format))
             if args.out:
                 atomic_write_text(args.out, report)
