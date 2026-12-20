@@ -4,7 +4,7 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-21
 
 ### Added
 
@@ -120,9 +120,9 @@ All notable changes are recorded here. The format follows
   `local`).
 - `config.resolved.yaml` records a `--max-retries` override as `max_retries_override`, and
   `--resume` refuses a run whose override differs (a run without the entry had none).
-- `main` now carries a development version, `1.4.0.dev0`, and the version is written in one
-  place (`src/agent_eval/__init__.py`; the build reads it). Every run records it in
-  `metadata.json`, where code past the 1.3.0 tag was still stamped `1.3.0`.
+- The version is written in one place (`src/agent_eval/__init__.py`; the build reads it) and
+  every run records it in `metadata.json`. Releases carry their version (1.4.0); between
+  releases `main` carries a development version such as `1.5.0.dev0`.
 - Dependency floors: pydantic 2.14.2, pytest 9.2.0 (also for the `grade` extra), mypy 2.4.1,
   ruff 0.17.3, types-PyYAML 6.0.12.20261030, hatchling 1.33.0. No upper bound changed.
 - The coverage gate is 95% (was 85%) and warnings raised during the tests are errors.
@@ -256,6 +256,7 @@ All notable changes are recorded here. The format follows
 
 The JSONL results carry `schema_version: "1.0"`; a breaking change to that format will bump it.
 
+[1.4.0]: https://github.com/muhib-karim/agent-eval-harness/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/muhib-karim/agent-eval-harness/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/muhib-karim/agent-eval-harness/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/muhib-karim/agent-eval-harness/compare/v1.0.0...v1.1.0

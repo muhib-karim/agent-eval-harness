@@ -296,10 +296,10 @@ Each JSONL line has: `attempt_id`, `model`, `runner`, `task_id`, `repeat`, `outc
 `input_tokens`, `output_tokens`, `cost_usd` (the last three nullable), `error`, and `artifacts`
 (path relative to the run directory), plus the optional `category` (added in 1.3.0; older files
 without it load as `uncategorized`, and `schema_version` stays `"1.0"`) and the optional
-`isolation` object `{requested, used, warning}` (added in 1.4.0, unreleased; `warning` is set
+`isolation` object `{requested, used, warning}` (added in 1.4.0; `warning` is set
 when docker was requested but unavailable and the local fallback was allowed; older files
 without it still load and resume), and `retries`
-plus `retry_reasons` (added in 1.4.0, unreleased; the transient provider errors retried for the attempt,
+plus `retry_reasons` (added in 1.4.0; the transient provider errors retried for the attempt,
 whether it then succeeded or not; older files load with `0` and `[]`). Lines are appended and flushed as attempts complete, so
 the file is in completion order. Attempt ids follow scheduling order and are deterministic for a
 given config.
