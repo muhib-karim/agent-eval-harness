@@ -202,7 +202,8 @@ footer p { margin: 0; max-width: none; }
 <th scope="col" class="num" data-sort="num">Input tokens</th>
 <th scope="col" class="num" data-sort="num">Output tokens</th>
 <th scope="col" class="num" data-sort="num" data-first="ascending">Cost USD</th>
-</tr></thead>
+{% if summary.pricing %}<th scope="col" class="num" data-sort="num" data-first="ascending">Estimated cost USD (estimated)</th>
+{% endif %}</tr></thead>
 <tbody>
 {% for model in summary.models %}<tr>
 <td class="num" data-value="{{ loop.index }}">{{ loop.index }}</td>
@@ -215,11 +216,14 @@ footer p { margin: 0; max-width: none; }
 <td class="num" data-value="{{ model.median_wall_time_s }}">{{ '%.2f'|format(model.median_wall_time_s) }}</td>
 {% for total, reported in [(model.input_tokens, model.input_tokens_reported), (model.output_tokens, model.output_tokens_reported)] %}<td class="num" data-value="{{ '' if total is none else total }}">{% if total is none %}<span class="unknown">unknown</span>{% else %}{{ total }}{% if reported < model.attempts %}<small>{{ reported }}/{{ model.attempts }} reported</small>{% endif %}{% endif %}</td>
 {% endfor %}<td class="num" data-value="{{ '' if model.cost_usd is none else model.cost_usd|round(9) }}">{% if model.cost_usd is none %}<span class="unknown">unknown</span>{% else %}{{ model.cost_usd|usd }}{% if model.cost_reported < model.attempts %}<small>{{ model.cost_reported }}/{{ model.attempts }} reported</small>{% endif %}{% endif %}</td>
-</tr>
+{% if summary.pricing %}<td class="num" data-value="{{ '' if model.estimated_cost_usd is none else model.estimated_cost_usd|round(9) }}">{% if model.estimated_cost_usd is none %}<span class="unknown">unknown</span>{% else %}{{ model.estimated_cost_usd|usd }}{% if model.estimated_cost_attempts < model.attempts %}<small>{{ model.estimated_cost_attempts }}/{{ model.attempts }} estimated</small>{% endif %}{% endif %}</td>
+{% endif %}</tr>
 {% endfor %}</tbody>
 </table>
 </div>
 <p id="sort-status" class="visually-hidden" aria-live="polite"></p>
+{% if summary.pricing %}<p class="note"><strong>Estimated cost</strong> uses pricing {{ summary.pricing.version }} list prices ({{ summary.pricing.currency }}) times the token counts the provider reported, in its own column. It is an estimate, not a billed amount, and is never added to the reported Cost USD column.</p>
+{% endif %}
 <p class="note">Retries after transient provider errors (HTTP runners, recorded per attempt): {% for model in summary.models %}{% if not loop.first %} · {% endif %}{{ model.model }} {{ model.retries }}{% endfor %}.</p>
 {% if downgraded %}<p class="note"><strong>Isolation downgraded:</strong> docker was requested but unavailable, so these attempts ran on the host with the local runner: {% for name, count, total in downgraded %}{% if not loop.first %} · {% endif %}{{ name }} {{ count }} of {{ total }}{% endfor %}.</p>
 {% endif %}

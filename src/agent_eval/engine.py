@@ -20,6 +20,7 @@ import yaml
 from agent_eval import __version__
 from agent_eval.grader import Grade, check_pytest, grade
 from agent_eval.isolation import IsolationMode, select_isolation
+from agent_eval.pricing import PricingTable, apply_pricing
 from agent_eval.report import render_report
 from agent_eval.results import Attempt, hash_manifest_files, summarize
 from agent_eval.retry import resolve_policy
@@ -118,13 +119,16 @@ async def run_config(
     max_retries: int | None = None,
     allow_local_fallback: bool = False,
     force: bool = False,
+    pricing: PricingTable | None = None,
 ) -> list[Attempt]:
     """Run every model x task x repeat. With ``resume``, fill in only the attempts that an
     interrupted run in ``out`` never recorded; recorded attempts, errors included, are kept.
     ``isolation`` overrides the config's ``isolation.mode`` and ``max_retries`` every HTTP
     model's ``retry.max_retries``. ``allow_local_fallback`` sets ``isolation.fallback`` to
     ``local``: without it, docker isolation that is unavailable stops the run.
-    ``force`` lets that fallback run when ``isolation.network`` is ``bridge``."""
+    ``force`` lets that fallback run when ``isolation.network`` is ``bridge``.
+    ``pricing`` adds list-price estimates to the summary and report; reported cost is
+    never changed."""
     config_path = config_path.resolve()
     config = load_config(config_path)
     tasks = discover_tasks(config.tasks, config_path.parent)
@@ -391,6 +395,8 @@ async def run_config(
                 await sandbox.sweep()
     attempts.sort(key=lambda row: row.attempt_id)
     summary = summarize(attempts)
+    if pricing is not None:
+        summary = apply_pricing(summary, pricing, attempts)
     atomic_write_text(out / "summary.json", render_report(summary, "json"))
     atomic_write_text(out / "report.html", render_report(summary, "html"))
     return attempts

@@ -66,6 +66,15 @@ def render_report(summary: Summary, fmt: ReportFormat) -> str:
     if fmt == "md":
         boot = summary.bootstrap
         level = f"{boot.confidence:.0%}"
+        priced = summary.pricing is not None
+        header = (
+            f"| Model | Pass@1 | {level} CI | Pass@k | Mean (s) | Median (s) | "
+            "Input / output tokens | Cost (USD) |"
+        )
+        rule = "| --- | ---: | ---: | --- | ---: | ---: | --- | --- |"
+        if priced:
+            header += " Estimated cost (USD, estimated) |"
+            rule += " ---: |"
         lines = [
             "# Coding task comparison",
             "",
@@ -74,20 +83,22 @@ def render_report(summary: Summary, fmt: ReportFormat) -> str:
             "",
             f"{level} CI: {boot.method}, {boot.resamples} resamples, seed {boot.seed}.",
             "",
-            f"| Model | Pass@1 | {level} CI | Pass@k | Mean (s) | Median (s) | "
-            "Input / output tokens | Cost (USD) |",
-            "| --- | ---: | ---: | --- | ---: | ---: | --- | --- |",
+            header,
+            rule,
         ]
         for model in summary.models:
             estimates = ", ".join(f"{k}: {v:.1%}" for k, v in model.pass_at_k.items())
             low, high = model.pass_at_1_ci
-            lines.append(
+            row = (
                 f"| {_md(model.model)} | {model.pass_at_1:.1%} | {low:.1%}–{high:.1%} | "
                 f"{estimates} | "
                 f"{model.mean_wall_time_s:.3f} | {model.median_wall_time_s:.3f} | "
                 f"{_count(model.input_tokens)} / {_count(model.output_tokens)} | "
                 f"{format_usd(model.cost_usd)} |"
             )
+            if priced:
+                row += f" {format_usd(model.estimated_cost_usd)} |"
+            lines.append(row)
         lines.extend(["", "## Per-task passes / attempts", ""])
         lines.append("| Task | " + " | ".join(_md(m.model) for m in summary.models) + " |")
         lines.append("| --- | " + " | ".join("---:" for _ in summary.models) + " |")
@@ -129,6 +140,23 @@ def render_report(summary: Summary, fmt: ReportFormat) -> str:
                 f"- {_md(model.model)}: {model.input_tokens_reported}/"
                 f"{model.output_tokens_reported}/{model.cost_reported} of {model.attempts}."
             )
+        if summary.pricing is not None:
+            pricing = summary.pricing
+            lines.extend(
+                [
+                    "",
+                    f"Estimated cost uses pricing {_md(pricing.version)} list prices "
+                    f"({pricing.currency}) times provider-reported token counts. It is an "
+                    "estimate, not a billed amount, and is never added to reported cost.",
+                    "",
+                    "Estimated cost coverage (attempts with both token counts and a list price):",
+                    "",
+                ]
+            )
+            for model in summary.models:
+                lines.append(
+                    f"- {_md(model.model)}: {model.estimated_cost_attempts} of {model.attempts}."
+                )
         lines.extend(
             [
                 "",

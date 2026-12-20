@@ -85,6 +85,14 @@ class CategoryScore(StrictModel):
     pass_at_1: float
 
 
+class PricingInfo(StrictModel):
+    """The versioned pricing file an estimate came from."""
+
+    version: str
+    currency: Literal["USD"] = "USD"
+    source: str | None = None
+
+
 class IsolationUsage(StrictModel):
     """How many of a model's attempts asked for one isolation mode and ran under another."""
 
@@ -132,6 +140,10 @@ class ModelSummary(StrictModel):
     cost_reported: int
     # Transient provider errors retried with backoff, summed over attempts.
     retries: int = 0
+    # Added in 1.4.0: list-price estimate from a versioned pricing file, in its own column.
+    # Never added to or substituted for cost_usd, which only holds provider-reported cost.
+    estimated_cost_usd: float | None = None
+    estimated_cost_attempts: int = 0
     # Added in 1.4.0: where attempts actually ran. Attempts recorded before isolation
     # existed are not counted, so an older run has an empty list.
     isolation: list[IsolationUsage] = Field(default_factory=list)
@@ -147,6 +159,8 @@ class Summary(StrictModel):
     models: list[ModelSummary]
     bootstrap: BootstrapInfo
     comparisons: list[Comparison]
+    # Set only when the report was rendered with a pricing file.
+    pricing: PricingInfo | None = None
 
 
 def pass_at_k(n: int, c: int, k: int) -> float:

@@ -126,8 +126,8 @@ below are on `main` and not in the v1.3.0 wheel.
 ## Usage
 
 ```sh
-agent-eval run CONFIG [--out DIR] [--resume] [--isolation local|docker] [--allow-local-fallback] [--force] [--max-retries N]  # writes results.jsonl + report.html
-agent-eval report RESULTS.jsonl --format html|md|json [--k N ...] [--seed S] [--resamples R]
+agent-eval run CONFIG [--out DIR] [--resume] [--isolation local|docker] [--allow-local-fallback] [--force] [--max-retries N] [--pricing FILE]  # writes results.jsonl + report.html
+agent-eval report RESULTS.jsonl --format html|md|json [--pricing FILE] [--k N ...] [--seed S] [--resamples R]
 agent-eval compare-context FULL.jsonl TRIMMED.jsonl [--out FILE] [--seed S] [--resamples R]  # offline, JSON
 agent-eval list-tasks                              # id, title and path of each bundled task (run in a checkout)
 agent-eval validate-task tasks/semver/task.yaml --reference tests/fixtures/reference/semver.py
@@ -292,6 +292,33 @@ reason per retry, e.g. `["http_429", "http_503"]`; never a response body, URL, h
 They are filled for attempts that succeeded after retrying and for attempts that still failed
 once retries ran out. Reports show the total retries per model. Older files without these fields
 load with `0` and `[]`, still resume and report, and `schema_version` stays `"1.0"`.
+
+## Cost estimates
+
+Cost has two columns that are never mixed. **Cost (USD)** is the provider-reported figure
+(`usage.cost_usd` for HTTP runners, `total_cost_usd` for the `claude-code` preset); it stays
+`unknown` when the provider did not report one. **Estimated cost (USD, estimated)** is computed
+from a versioned list-price file and the token counts the provider reported, and appears only
+when a pricing file is passed:
+
+```sh
+agent-eval report runs/demo/results.jsonl --pricing pricing/2026-10.yaml
+agent-eval run examples/real-models.yaml --out runs/priced --pricing pricing/2026-10.yaml
+```
+
+[`pricing/2026-10.yaml`](pricing/2026-10.yaml) is the October 2026 table (USD per million input
+and output tokens, keyed by the model name recorded in `results.jsonl`, i.e. the config's
+`models[].name`). The estimate is
+`input_tokens × input_per_million / 1e6 + output_tokens × output_per_million / 1e6`, summed over
+attempts that reported both token counts and whose model is in the file. A model without a
+price, or an attempt with an unknown token count, is shown as `unknown`; the report also shows
+how many attempts contributed (`estimated_cost_attempts`). The estimate is not a bill: list
+prices change, and providers bill cached, batch and reasoning tokens differently.
+
+**Summary schema.** `summary.json` gains a top-level `pricing` object (`version`, `currency`,
+`source`, or `null` without a pricing file) and, per model, `estimated_cost_usd` and
+`estimated_cost_attempts`. `results.jsonl` is unchanged: reported `cost_usd` and token counts
+stay as recorded, and no estimate is written into it.
 
 ## Task catalogue
 
@@ -544,7 +571,6 @@ No new live benchmark result is claimed.
 
 - Measured runs of the agent-CLI presets against the real tools.
 - Tasks in languages other than Python, and repository-level tasks graded from a patch.
-- Optional cost estimates from a versioned pricing file, labelled separately from reported cost.
 
 ## Development
 
