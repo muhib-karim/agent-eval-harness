@@ -1,0 +1,21 @@
+id: ts_slugify
+title: Implement a URL slug function in TypeScript
+prompt: |
+  The TypeScript package in this repository exports `slugify(input: string): string` from
+  `src/slugify.ts`, but it is not implemented. Implement it so that:
+
+  - leading and trailing whitespace is trimmed and the text is lowercased (ASCII);
+  - every run of one or more characters that are not ASCII letters `a-z` or digits `0-9`
+    (punctuation, whitespace, underscores, non-ASCII letters, and so on) becomes a single `-`;
+  - leading and trailing `-` are removed;
+  - a string with nothing to keep returns `""`.
+
+  For example `slugify("  Hello, World!!  ")` is `"hello-world"`. Only the Node.js standard
+  library is available; `npm test` runs the test suite. Edit the repository files in place.
+kind: repo
+language: typescript
+repo: repo
+hidden_tests: [hidden.test.ts]
+category: typescript
+timeout_s: 60
+tags: [typescript, node, strings]

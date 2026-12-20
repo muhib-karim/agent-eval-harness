@@ -1,0 +1,8 @@
+{
+  "name": "agent-eval-ts-query-string",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=tap"
+  }
+}

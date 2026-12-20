@@ -36,6 +36,9 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e '.[dev]'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
       - name: Lint
         run: ruff check --output-format=github .
       - name: Format
@@ -107,19 +110,25 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - run: python -m pip install --upgrade pip
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
       - run: python -m pip install '.[grade]'
       - run: agent-eval run examples/mock-demo.yaml --out runs/ci-demo
-      - name: Check the demo's outcome
+      - run: agent-eval run examples/mock-demo-ts.yaml --out runs/ci-demo-ts
+      - name: Check the demos' outcomes
         # `run` exits 0 even when every attempt errors, so a broken grader would stay green.
         run: |
           python - <<'PY'
           import json
 
-          with open("runs/ci-demo/summary.json", encoding="utf-8") as stream:
-              summary = json.load(stream)
-          rates = {model["model"]: model["pass_at_1"] for model in summary["models"]}
-          assert summary["attempts"] > 0, summary["attempts"]
-          assert rates == {"mock-reference": 1.0, "mock-wrong": 0.0}, rates
+          for name in ("ci-demo", "ci-demo-ts"):
+              with open(f"runs/{name}/summary.json", encoding="utf-8") as stream:
+                  summary = json.load(stream)
+              rates = {model["model"]: model["pass_at_1"] for model in summary["models"]}
+              assert summary["attempts"] > 0, summary["attempts"]
+              assert rates == {"mock-reference": 1.0, "mock-wrong": 0.0}, (name, rates)
           PY
       - run: agent-eval report runs/ci-demo/results.jsonl --format md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

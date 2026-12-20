@@ -18,11 +18,13 @@ from agent_eval.specs import TaskSpec, load_task, task_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCES = ROOT / "tests" / "fixtures" / "reference"
-TASK_PATHS = sorted((ROOT / "tasks").glob("*/task.yaml"))
+TASK_PATHS = sorted(
+    [*(ROOT / "tasks").glob("*/task.yaml"), *(ROOT / "tasks-ts").glob("*/task.yaml")]
+)
 TASKS = [(path, load_task(path)) for path in TASK_PATHS]
 MODULE_PATHS = [path for path, task in TASKS if task.kind == "module"]
 REPO_PATHS = [path for path, task in TASKS if task.kind == "repo"]
-CATEGORIES = {"algorithms", "parsing", "stateful", "bug-fix", "repository"}
+CATEGORIES = {"algorithms", "parsing", "stateful", "bug-fix", "repository", "typescript"}
 EMPTY_MODULE = ""
 # Imports succeed and every call returns None, so only tests that assert nothing pass.
 PERMISSIVE_STUB = "def __getattr__(name):\n    return lambda *args, **kwargs: None\n"
@@ -60,10 +62,11 @@ def grade_snapshot(task_path: Path) -> Grade:
 
 def test_suite_shape() -> None:
     tasks = [task for _, task in TASKS]
-    assert len(tasks) >= 19
+    assert len(tasks) >= 22
     assert {task.category for task in tasks} == CATEGORIES
     assert sum(task.category == "bug-fix" for task in tasks) >= 4
     assert sum(task.kind == "repo" for task in tasks) >= 3
+    assert sum(task.language == "typescript" for task in tasks) >= 3
     for task in tasks:
         assert (task.starter is not None) == (task.category == "bug-fix"), task.id
         if task.kind == "repo":
@@ -100,10 +103,17 @@ def test_no_hidden_test_passes_on_a_stub(task_path: Path, source: str) -> None:
 
 @pytest.mark.parametrize("task_path", REPO_PATHS, ids=lambda p: p.parent.name)
 def test_unmodified_repository_fails_hidden_tests(task_path: Path) -> None:
+    task = load_task(task_path)
     result = grade_snapshot(task_path)
     assert result.outcome != "pass", result.log
     assert result.passed < result.total
     assert result.diff == ""
+    if task.language == "typescript":
+        # A starter that throws is a stub: no hidden test may pass on it.
+        assert result.passed == 0, result.log
+    else:
+        # Python repository tasks keep regression tests passing on the buggy snapshot.
+        assert 0 < result.passed < result.total, result.log
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,48 @@
+diff --git a/src/lru.ts b/src/lru.ts
+--- a/src/lru.ts
++++ b/src/lru.ts
+@@ -3,8 +3,11 @@
+   private readonly map: Map<K, V>;
+ 
+   constructor(capacity: number) {
+-    void capacity;
+-    throw new Error("not implemented");
++    if (!Number.isInteger(capacity) || capacity < 1) {
++      throw new RangeError("capacity must be a positive integer");
++    }
++    this.capacity = capacity;
++    this.map = new Map();
+   }
+ 
+   get size(): number {
+@@ -12,15 +15,24 @@
+   }
+ 
+   get(key: K): V | undefined {
+-    // TODO: implement get and recency tracking.
+-    void key;
+-    return undefined;
++    if (!this.map.has(key)) {
++      return undefined;
++    }
++    const value = this.map.get(key) as V;
++    this.map.delete(key);
++    this.map.set(key, value);
++    return value;
+   }
+ 
+   set(key: K, value: V): void {
+-    // TODO: implement set and LRU eviction.
+-    void key;
+-    void value;
++    if (this.map.has(key)) {
++      this.map.delete(key);
++    }
++    this.map.set(key, value);
++    while (this.map.size > this.capacity) {
++      const oldest = this.map.keys().next().value as K;
++      this.map.delete(oldest);
++    }
+   }
+ 
+   has(key: K): boolean {
