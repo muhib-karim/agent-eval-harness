@@ -157,7 +157,7 @@ def test_runner_failures_and_redaction(
                 raise RunnerError("timeout " + secret, raw_output=secret, timed_out=True)
             if self.mode == "error":
                 raise RuntimeError(secret)
-            (workdir / task.entrypoint).write_text("def answer(): return 42\n# " + secret)
+            (workdir / task.module_entrypoint).write_text("def answer(): return 42\n# " + secret)
             return Generation(secret, 3, 4, 0.1)
 
     def factory(options: dict[str, Any], *, task_path: Path) -> Runner:
@@ -256,7 +256,7 @@ def test_invalid_result_from_custom_runner_exits_cleanly(
 ) -> None:
     class BadUsageRunner:
         async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
-            (workdir / task.entrypoint).write_text("def answer(): return 42\n")
+            (workdir / task.module_entrypoint).write_text("def answer(): return 42\n")
             return Generation("", input_tokens=-1)
 
     register_runner("bad-usage", lambda options, *, task_path: BadUsageRunner())

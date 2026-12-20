@@ -1,0 +1,26 @@
+id: repo_markdown_tables
+title: Fix Markdown table rendering
+prompt: |
+  The `mdtable` package renders rows as GitHub-flavoured Markdown tables. Its
+  `render_table(headers, rows, align=None)` does not follow the documented contract:
+
+  - `headers` must be non-empty; every row must have exactly `len(headers)` cells; when
+    `align` is given it must have `len(headers)` entries, each `"left"`, `"right"` or
+    `"center"`. Anything else raises `ValueError`.
+  - Header and cell text is escaped: `|` becomes `\|` and a newline becomes `<br>`.
+  - Each column is as wide as its longest escaped header or cell, and at least 3 characters.
+  - Every line is `| ` + the cells joined by ` | ` + ` |`, with each cell padded on the right
+    with spaces to its column width.
+  - The separator row fills each column width with `-`, with `:` on the left for `left` and
+    `center` columns and `:` on the right for `right` and `center` columns; without an
+    alignment entry a column is plain dashes.
+  - The result ends with a newline. With no rows it has just the header and separator lines.
+
+  Fix the package so it meets this contract.
+kind: repo
+language: python
+repo: repo
+hidden_tests: [hidden_tests.py]
+category: repository
+timeout_s: 60
+tags: [repository, parsing]

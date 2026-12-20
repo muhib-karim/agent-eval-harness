@@ -1,0 +1,48 @@
+diff --git a/dateranges/ranges.py b/dateranges/ranges.py
+--- a/dateranges/ranges.py
++++ b/dateranges/ranges.py
+@@ -2,18 +2,34 @@
+ 
+ from __future__ import annotations
+ 
+-from datetime import date
++import re
++from datetime import date, timedelta
++
++_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ 
+ 
+ def _parse(value: str) -> date:
++    if not isinstance(value, str) or not _DATE.fullmatch(value):
++        raise ValueError(f"not a YYYY-MM-DD date: {value!r}")
+     return date.fromisoformat(value)
++
++
++def _validated(ranges: list[tuple[str, str]]) -> list[tuple[date, date]]:
++    parsed: list[tuple[date, date]] = []
++    for item in ranges:
++        if not isinstance(item, (tuple, list)) or len(item) != 2:
++            raise ValueError("every range must be a (start, end) pair")
++        start, end = _parse(item[0]), _parse(item[1])
++        if start > end:
++            raise ValueError(f"range starts after it ends: {item!r}")
++        parsed.append((start, end))
++    return parsed
+ 
+ 
+ def merge_ranges(ranges: list[tuple[str, str]]) -> list[tuple[str, str]]:
+     merged: list[tuple[date, date]] = []
+-    for start_text, end_text in ranges:
+-        start, end = _parse(start_text), _parse(end_text)
+-        if merged and start <= merged[-1][1]:
++    for start, end in sorted(_validated(ranges)):
++        if merged and start <= merged[-1][1] + timedelta(days=1):
+             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+         else:
+             merged.append((start, end))
+@@ -21,4 +37,4 @@
+ 
+ 
+ def total_days(ranges: list[tuple[str, str]]) -> int:
+-    return sum((_parse(end) - _parse(start)).days for start, end in ranges)
++    return sum((end - start).days + 1 for start, end in _validated(merge_ranges(ranges)))

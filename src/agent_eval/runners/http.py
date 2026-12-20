@@ -16,11 +16,13 @@ from typing import Any, Literal
 import httpx
 from pydantic import Field
 
+from agent_eval.patch import PatchError, apply_patch
 from agent_eval.retry import RetryError, RetryPolicy, Transient, with_retries
 from agent_eval.runners.base import (
     Generation,
     RunnerError,
     extract_code,
+    extract_diff,
     generation_prompt,
     starter_source,
 )
@@ -89,7 +91,12 @@ class HTTPRunner:
         payload: dict[str, Any] = {
             "model": opts.model,
             "messages": [
-                {"role": "user", "content": generation_prompt(task, starter_source(task, workdir))}
+                {
+                    "role": "user",
+                    "content": generation_prompt(
+                        task, starter_source(task, workdir), workdir=workdir
+                    ),
+                }
             ],
         }
         payload[opts.token_param] = opts.max_tokens
@@ -177,10 +184,15 @@ class HTTPRunner:
         except (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError) as exc:
             raise RunnerError("API returned an invalid response", retry_reasons=reasons) from exc
         try:
-            code = extract_code(raw)
-            (workdir / task.entrypoint).write_text(code, encoding="utf-8")
+            if task.kind == "repo":
+                apply_patch(workdir, extract_diff(raw))
+            else:
+                code = extract_code(raw)
+                (workdir / task.module_entrypoint).write_text(code, encoding="utf-8")
         except RunnerError as exc:
             raise RunnerError(str(exc), generation=result) from exc
+        except PatchError as exc:
+            raise RunnerError(f"generated patch does not apply ({exc})", generation=result) from exc
         except OSError as exc:
             raise RunnerError("cannot write generated source", generation=result) from exc
         return result

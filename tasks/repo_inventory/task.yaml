@@ -1,0 +1,23 @@
+id: repo_inventory
+title: Fix non-atomic stock reservations
+prompt: |
+  The warehouse service in this repository uses `inventory/stock.py` to track stock. Two bugs
+  were reported in `Stock.reserve`:
+
+  1. Reserving more than is available succeeds when part of the stock is already reserved,
+     because the check ignores existing reservations.
+  2. When a reservation fails on a later item, the earlier items stay reserved.
+
+  Fix `Stock.reserve` so it is all-or-nothing: every quantity must be a positive integer
+  (`StockError` otherwise, and nothing changes), and every sku must have enough available stock
+  (on hand minus reserved) before anything is reserved; if any sku does not, raise `StockError`
+  and change nothing. The existing behaviour of `add`, `available`, `release` and `fulfil` must
+  keep working: positive quantities only, and `release`/`fulfil` raise `StockError` when asked
+  for more than is reserved for a sku, changing nothing.
+kind: repo
+language: python
+repo: repo
+hidden_tests: [hidden_tests.py]
+category: repository
+timeout_s: 60
+tags: [repository, stateful]

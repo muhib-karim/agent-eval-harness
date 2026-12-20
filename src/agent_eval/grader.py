@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Literal
 
 from agent_eval.isolation import Sandbox
+from agent_eval.patch import PatchError, apply_patch, snapshot_diff
 from agent_eval.process import ProcessResult, run_process
-from agent_eval.specs import TaskSpec, task_file
+from agent_eval.specs import TaskSpec, task_dir, task_file
 
 Outcome = Literal["pass", "fail", "error", "timeout"]
 
@@ -44,6 +45,8 @@ class Grade:
     passed: int = 0
     total: int = 0
     log: str = ""
+    # Repository tasks: the unified diff of the agent's changes that was graded.
+    diff: str | None = None
 
 
 def parse_junit(path: Path, returncode: int, log: str) -> Grade:
@@ -122,10 +125,43 @@ async def check_pytest(sandbox: Sandbox | None = None) -> None:
 async def grade(
     task: TaskSpec, task_path: Path, workdir: Path, sandbox: Sandbox | None = None
 ) -> Grade:
-    """With a ``sandbox``, pytest runs in a container on the image's ``python``."""
-    entrypoint = workdir / task.entrypoint
+    """With a ``sandbox``, pytest runs in a container on the image's ``python``.
+
+    Repository tasks are graded from the agent's diff: the workdir is reset to the task's
+    snapshot, the diff is applied, and only then are the hidden tests copied in."""
+    if task.kind == "repo":
+        return await _grade_repo(task, task_path, workdir, sandbox)
+    entrypoint = workdir / task.module_entrypoint
     if entrypoint.is_symlink() or not entrypoint.is_file():
         return Grade("error", log="Entrypoint is missing or is a symlink.")
+    return await _grade_python(task, task_path, workdir, sandbox)
+
+
+async def _grade_repo(
+    task: TaskSpec, task_path: Path, workdir: Path, sandbox: Sandbox | None
+) -> Grade:
+    snapshot = task_dir(task_path, task.repo or "")
+    try:
+        diff = snapshot_diff(snapshot, workdir)
+    except OSError as exc:
+        return Grade("error", log=f"Cannot diff the repository: {type(exc).__name__}")
+    # Grade the snapshot plus the agent's diff, in the same workdir so a container mounts it.
+    for child in list(workdir.iterdir()):
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    shutil.copytree(snapshot, workdir, dirs_exist_ok=True)
+    try:
+        apply_patch(workdir, diff)
+    except (PatchError, OSError) as exc:
+        return Grade("error", log=f"Agent patch does not apply: {exc}", diff=diff)
+    return await _grade_python(task, task_path, workdir, sandbox, diff=diff)
+
+
+async def _grade_python(
+    task: TaskSpec, task_path: Path, workdir: Path, sandbox: Sandbox | None, diff: str | None = None
+) -> Grade:
     # Whatever is left of it goes with the workdir; a failed removal must not change the grade.
     with tempfile.TemporaryDirectory(
         prefix="_hidden_", dir=workdir, ignore_cleanup_errors=True
@@ -161,5 +197,6 @@ async def grade(
             command[0] = "python"
             result = await sandbox.run(command, workdir, task.timeout_s, env)
         if result.timed_out:
-            return Grade("timeout", log=result.output)
-        return parse_junit(junit_path, result.returncode, result.output)
+            return Grade("timeout", log=result.output, diff=diff)
+        parsed = parse_junit(junit_path, result.returncode, result.output)
+        return Grade(parsed.outcome, parsed.passed, parsed.total, parsed.log, diff)

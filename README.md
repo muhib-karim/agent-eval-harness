@@ -103,8 +103,8 @@ pipx install '.[grade]'          # or: python -m venv .venv && . .venv/bin/activ
 agent-eval run examples/mock-demo.yaml --out runs/demo
 ```
 
-The demo needs no network access or credentials. It runs the 16 tasks × two mock "models" × two
-repeats (64 attempts, about a minute). `mock-reference` submits each task's reference solution
+The demo needs no network access or credentials. It runs the 19 tasks × two mock "models" × two
+repeats (76 attempts, about a minute). `mock-reference` submits each task's reference solution
 and `mock-wrong` submits a module that returns `None` for everything, so the run exercises the
 harness, not a model. Open `runs/demo/report.html` in a browser; a Markdown rendering of the same
 kind of run is in [docs/sample-report.md](docs/sample-report.md).
@@ -322,10 +322,20 @@ stay as recorded, and no estimate is written into it.
 
 ## Task catalogue
 
-16 tasks, four per category, 279 hidden tests in total. Reference solutions are kept out
-of the task directories, in `tests/fixtures/reference/`. Bug-fix tasks give the model a buggy
-module plus an issue report and ask for the fixed module; their hidden tests catch the bug and
-guard against regressions.
+19 tasks: 16 single-module Python tasks (four per category) and 3 repository tasks in
+`repository`, 322 hidden tests in total. Reference solutions are kept out of the task
+directories, in `tests/fixtures/reference/`. Bug-fix tasks give the model a buggy module plus an
+issue report and ask for the fixed module; their hidden tests catch the bug and guard against
+regressions.
+
+**Repository tasks** (`kind: repo`) ship a `repo/` snapshot directory instead of an entrypoint.
+The agent edits the files in a workdir copied from the snapshot (a CLI agent directly, an HTTP
+model returns a unified diff); the grader then computes the agent's diff against the pristine
+snapshot, resets the workdir to the snapshot, applies the diff, copies the hidden pytest files
+in, and runs them. Files a diff may not touch (`.git`, `__pycache__`, `node_modules`, the CLI
+prompt file) are ignored or rejected, and the hidden tests are copied in only after the diff is
+applied, so an agent cannot edit or pre-seed them. The graded diff is saved as
+`attempts/<id>/agent.patch` instead of `solution.py`.
 
 | Task | Category | What it asks for | Hidden tests |
 | --- | --- | --- | ---: |
@@ -345,6 +355,9 @@ guard against regressions.
 | `fix_memoize` | bug-fix | `@memoize` ignores keyword arguments | 10 |
 | `fix_running_stats` | bug-fix | Variance wrong after merging two streams | 13 |
 | `fix_slugify` | bug-fix | `slugify` emits runs of separators | 13 |
+| `repo_inventory` | repository | All-or-nothing stock reservations that respect existing holds | 13 |
+| `repo_markdown_tables` | repository | Markdown table escaping, validation, widths and alignment | 13 |
+| `repo_date_ranges` | repository | Sorted, validated merging of adjacent inclusive date ranges and totals | 17 |
 
 ## Architecture
 
@@ -371,8 +384,9 @@ flowchart LR
 | `specs.py` | Pydantic models for `task.yaml` (incl. `category`, `starter`) and run configs; glob discovery; path containment |
 | `engine.py` | Builds jobs, runs them under a semaphore in an `asyncio.TaskGroup`, places starters, writes artifacts and hashes, redacts keys, resumes |
 | `runners/` | `Runner` protocol and registry; HTTP adapters on raw `httpx`; CLI runner and agent presets; offline mock |
-| `grader.py` | Copies tests in after generation, runs pytest in an isolated interpreter, maps JUnit XML to an outcome |
+| `grader.py` | Copies tests in after generation, runs pytest in an isolated interpreter, maps JUnit XML to an outcome; for repository tasks applies the agent's diff to a clean snapshot first |
 | `isolation.py` | `isolation:` options, the per-attempt `docker create`/`start` lifecycle, the end-of-run sweep, the docker probe and local fallback |
+| `patch.py` | Pure-Python unified diffs for repository tasks: diff a workdir against its snapshot and apply a patch safely |
 | `retry.py` | `retry:` options, jittered exponential backoff and the retry loop that records each reason |
 | `process.py` | Subprocess runner with timeout, output cap and process-group kill |
 | `results.py` | JSONL schema, loading, pass@k, per-model and per-category summaries, paired comparisons |
