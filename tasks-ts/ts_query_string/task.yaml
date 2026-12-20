@@ -1,0 +1,27 @@
+id: ts_query_string
+title: Implement query-string parsing in TypeScript
+prompt: |
+  The TypeScript package in this repository exports `parseQuery(query: string)` and the type
+  `QueryValue = string | string[]` from `src/query.ts`, but `parseQuery` is not implemented.
+  Implement it so that:
+
+  - one leading `?` is ignored; an empty query gives an empty object;
+  - pairs are separated by `&`; empty segments (leading, trailing or doubled `&`) are ignored;
+  - each pair is split on its first `=`; a pair without `=` has the value `""`;
+  - keys and values are decoded: `+` becomes a space, and `%XX` with two hex digits is that
+    byte, decoded as UTF-8 together with adjacent escaped bytes. A `%` that is not followed by
+    two hex digits is kept literally;
+  - a key seen once maps to its string value; when it repeats, the value becomes an array of
+    all its values in input order (`["first", "second", ...]`);
+  - the returned object has no prototype (`Object.getPrototypeOf(result) === null`), so keys
+    such as `__proto__` are ordinary own properties.
+
+  For example `parseQuery("?a=1&b=hello+world&a=2")` is `{ a: ["1", "2"], b: "hello world" }`.
+  Only the Node.js standard library is available; `npm test` runs the test suite.
+kind: repo
+language: typescript
+repo: repo
+hidden_tests: [hidden.test.ts]
+category: typescript
+timeout_s: 60
+tags: [typescript, node, parsing]

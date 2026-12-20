@@ -1,0 +1,57 @@
+diff --git a/src/query.ts b/src/query.ts
+--- a/src/query.ts
++++ b/src/query.ts
+@@ -1,7 +1,50 @@
+ export type QueryValue = string | string[];
+ 
++function decode(text: string): string {
++  const bytes: number[] = [];
++  let output = "";
++  const flush = (): void => {
++    if (bytes.length > 0) {
++      output += new TextDecoder().decode(new Uint8Array(bytes));
++      bytes.length = 0;
++    }
++  };
++  for (let index = 0; index < text.length; index++) {
++    const char = text[index];
++    if (char === "+") {
++      flush();
++      output += " ";
++      continue;
++    }
++    const hex = text.slice(index + 1, index + 3);
++    if (char === "%" && /^[0-9A-Fa-f]{2}$/.test(hex)) {
++      bytes.push(Number.parseInt(hex, 16));
++      index += 2;
++      continue;
++    }
++    flush();
++    output += char;
++  }
++  flush();
++  return output;
++}
++
+ export function parseQuery(query: string): Record<string, QueryValue> {
+-  // TODO: implement query-string parsing.
+-  void query;
+-  throw new Error("not implemented");
++  const result = Object.create(null) as Record<string, QueryValue>;
++  const body = query.startsWith("?") ? query.slice(1) : query;
++  for (const pair of body.split("&")) {
++    if (pair === "") {
++      continue;
++    }
++    const equals = pair.indexOf("=");
++    const key = decode(equals === -1 ? pair : pair.slice(0, equals));
++    const value = decode(equals === -1 ? "" : pair.slice(equals + 1));
++    if (Object.prototype.hasOwnProperty.call(result, key)) {
++      const existing = result[key];
++      result[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
++    } else {
++      result[key] = value;
++    }
++  }
++  return result;
+ }

@@ -230,6 +230,45 @@ diff is saved as `attempts/<attempt>/agent.patch`; `solution.py` is written only
 tasks. `agent-eval validate-task path/to/task.yaml --reference fix.patch` applies a reference
 patch to a fresh snapshot and grades it.
 
+### TypeScript/Node repository tasks
+
+A repository task with `language: typescript` (bundled ones live in `tasks-ts/`) is graded by
+`npm test` instead of pytest. Its snapshot must contain `package.json`, and its hidden tests
+must be `*.test.ts` files:
+
+```yaml
+id: ts_example
+title: Implement a function in TypeScript
+prompt: |
+  Describe the exported function, its exact behaviour and the boundary cases.
+kind: repo
+language: typescript
+repo: repo
+hidden_tests: [hidden.test.ts]
+category: typescript
+timeout_s: 60
+```
+
+- The snapshot's `package.json` should run Node's test runner with the TAP reporter, e.g.
+  `"scripts": {"test": "node --test --test-reporter=tap"}`, with `"type": "module"`. No
+  dependencies are installed and `npm test` runs offline.
+- After the agent's diff is applied to the clean snapshot, the grader restores the snapshot's
+  `package.json` and copies the hidden test files to `tests/test_000.test.ts`,
+  `tests/test_001.test.ts`, ... (so hidden tests should import sources relative to `tests/`,
+  e.g. `../src/foo.ts`). The snapshot's own tests, if any, also run; agents can edit them, but
+  the hidden tests always decide pass/fail.
+- `npm test --silent` runs in the workdir with a minimal environment and a private npm cache.
+  The last TAP summary block (`# tests`, `# pass`, `# fail`, `# cancelled`, `# skipped`) gives
+  the counts. `pass` needs exit code 0, every test passed and no failed or cancelled tests;
+  skipped tests count toward the total but not as passed, so they make the outcome `fail`; a
+  non-zero/one exit code or a missing or invalid summary is an `error`.
+- Node.js 24 or newer is required (it runs `.ts` files directly, with erasable TypeScript
+  syntax only: no enums, namespaces or constructor parameter properties). Before any
+  generation, the run checks that `npm` is available (on the host, or in the image with docker
+  isolation) and stops with exit code 2 if it is not.
+- The graded diff is saved as `attempts/<id>/agent.patch`, and the reference solution is a
+  unified diff (`tests/fixtures/reference/<id>.patch` for the bundled tasks).
+
 ## Run directory and JSONL schema
 
 ```text
@@ -285,9 +324,9 @@ recorded, so it may be added or dropped on a resume.
 
 | Outcome | Meaning |
 | --- | --- |
-| `pass` | pytest exited 0, at least one test ran, and every test case passed |
+| `pass` | pytest (or `npm test`) exited 0, at least one test ran, and every test case passed |
 | `fail` | At least one failure, or skipped cases, so the suite did not fully pass |
-| `error` | Generation failed, the entrypoint is missing, collection/setup error, or pytest crashed or produced no XML |
+| `error` | Generation failed, the entrypoint is missing, collection/setup error, or pytest crashed or produced no XML (for `npm test`: a missing/invalid TAP summary or an unexpected exit code) |
 | `timeout` | Generation or grading exceeded its timeout; test counts are zero |
 
 `tests_total` counts JUnit XML test cases, including skipped ones and collection errors. It is
@@ -333,7 +372,7 @@ With `concurrency > 1`, attempts compete for CPU, so it is not a clean latency m
 | --- | --- |
 | 0 | Command completed. A `run` exits 0 even if every attempt failed. |
 | 1 | `validate-task`: the reference did not pass |
-| 2 | Invalid config, task, pricing file, results file or arguments; I/O error; docker isolation requested but unavailable (without `--allow-local-fallback`); the local fallback with `network: bridge` and no `--force`; a grading interpreter or image that cannot import pytest |
+| 2 | Invalid config, task, pricing file, results file or arguments; I/O error; docker isolation requested but unavailable (without `--allow-local-fallback`); the local fallback with `network: bridge` and no `--force`; a grading interpreter or image that cannot import pytest; npm missing for a TypeScript task |
 | 130 | Interrupted. Lines already in `results.jsonl` remain valid. |
 
 ## Library use and custom runners
@@ -354,7 +393,7 @@ markdown = render_report(summarize(attempts), "md")
 `allow_local_fallback`, `force` and `pricing` (a `PricingTable` from `agent_eval.pricing`). Like the CLI, it raises `ValueError` before creating the run
 directory if docker isolation is requested but unavailable, or if the grading interpreter
 cannot import pytest.
-The host preflight runs once per interpreter per process; a long-lived embedding can call `agent_eval.grader.reset_preflight_cache()` to check again.
+The host preflights run once per interpreter (and once per image for npm) per process; a long-lived embedding can call `agent_eval.grader.reset_preflight_cache()` to check again.
 
 A runner implements the `agent_eval.runners.base.Runner` protocol:
 

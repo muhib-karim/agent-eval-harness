@@ -1,0 +1,26 @@
+id: ts_lru_cache
+title: Implement an LRU cache class in TypeScript
+prompt: |
+  The TypeScript package in this repository exports `LRUCache<K, V>` from `src/lru.ts`, but
+  the cache is not implemented. Implement it so that:
+
+  - the constructor takes `capacity` and throws a `RangeError` unless it is a positive integer
+    (1, 2, 3, ...);
+  - `get(key)` returns the stored value (which may be `undefined`) and marks the key as most
+    recently used; a missing key returns `undefined` and changes nothing;
+  - `set(key, value)` stores or updates the value and marks the key as most recently used;
+    updating an existing key does not evict anything; when inserting a new key would exceed
+    the capacity, the least recently used key is evicted first;
+  - `has(key)` reports whether a key is present without changing recency;
+  - `delete(key)` removes the key and returns whether it was present; `clear()` empties the
+    cache; the `size` getter returns the number of stored keys;
+  - `keys()` returns the keys from least recently used to most recently used.
+
+  Only the Node.js standard library is available; `npm test` runs the test suite.
+kind: repo
+language: typescript
+repo: repo
+hidden_tests: [hidden.test.ts]
+category: typescript
+timeout_s: 60
+tags: [typescript, node, stateful]

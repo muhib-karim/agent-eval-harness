@@ -94,7 +94,9 @@ def parser() -> argparse.ArgumentParser:
     compare.add_argument("--seed", type=int, default=DEFAULT_SEED)
     compare.add_argument("--resamples", type=int, default=DEFAULT_RESAMPLES)
     listing = sub.add_parser("list-tasks", help="list matching task specs")
-    listing.add_argument("patterns", nargs="*", default=["tasks/*/task.yaml"])
+    listing.add_argument(
+        "patterns", nargs="*", default=["tasks/*/task.yaml", "tasks-ts/*/task.yaml"]
+    )
     validate = sub.add_parser("validate-task", help="grade a task's reference implementation")
     validate.add_argument("path", type=Path)
     validate.add_argument(

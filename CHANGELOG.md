@@ -8,6 +8,15 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- First non-Python tasks: TypeScript/Node repository tasks (`language: typescript`, bundled
+  under `tasks-ts/`) graded with `npm test` instead of pytest. The snapshot's `package.json`
+  runs Node's test runner with the TAP reporter; after applying the agent's diff the grader
+  restores that `package.json`, copies the hidden `*.test.ts` files into `tests/` and parses
+  the TAP summary into the usual pass/fail/error/timeout outcomes. A preflight checks that
+  `npm` is available before generating (exit code 2 otherwise), Node.js 24+ runs the
+  TypeScript directly, and the offline demo `examples/mock-demo-ts.yaml` covers them. Three
+  tasks ship: `ts_slugify`, `ts_query_string`, `ts_lru_cache` (35 hidden tests), with reference
+  patches and a dedicated test suite. CI and the release workflow set up Node.js 24.
 - Patch-graded repository tasks (`kind: repo`): a task ships a `repo/` snapshot directory and
   hidden pytest files; the agent edits the snapshot (a CLI agent in place, an HTTP model by
   returning a unified diff) and the grader computes the agent's diff, applies it to a clean copy

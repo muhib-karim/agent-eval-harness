@@ -22,7 +22,7 @@ from agent_eval.retry import RetryPolicy
 
 PositiveSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 TaskKind = Literal["module", "repo"]
-TaskLanguage = Literal["python"]
+TaskLanguage = Literal["python", "typescript"]
 
 
 class StrictModel(BaseModel):
@@ -65,6 +65,8 @@ class TaskSpec(StrictModel):
     @model_validator(mode="after")
     def consistent_kind(self) -> TaskSpec:
         if self.kind == "module":
+            if self.language != "python":
+                raise ValueError("module tasks are Python; use kind: repo for other languages")
             if self.entrypoint is None:
                 raise ValueError("module tasks need an entrypoint")
             if self.repo is not None:
@@ -78,6 +80,10 @@ class TaskSpec(StrictModel):
             raise ValueError("repo tasks ship their starting point as the snapshot")
         if "reference" not in self.model_fields_set:
             self.reference = "reference.patch"
+        if self.language == "typescript" and any(
+            not filename.endswith(".test.ts") for filename in self.hidden_tests
+        ):
+            raise ValueError("typescript hidden tests must be *.test.ts files")
         return self
 
     @property
@@ -169,6 +175,8 @@ def load_task(path: Path, *, require_reference: bool = False) -> TaskSpec:
                 raise ValueError(
                     f"repo snapshot must not contain symlinks: {entry.relative_to(repo)}"
                 )
+        if spec.language == "typescript" and not (repo / "package.json").is_file():
+            raise ValueError("typescript repository tasks need package.json in the repo snapshot")
     if require_reference:
         task_file(path, spec.reference)
     return spec

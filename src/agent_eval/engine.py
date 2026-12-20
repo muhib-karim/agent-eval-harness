@@ -18,7 +18,7 @@ from typing import Any
 import yaml
 
 from agent_eval import __version__
-from agent_eval.grader import Grade, check_pytest, grade
+from agent_eval.grader import Grade, check_npm, check_pytest, grade
 from agent_eval.isolation import IsolationMode, select_isolation
 from agent_eval.patch import PatchError, apply_patch, snapshot_files
 from agent_eval.pricing import PricingTable, apply_pricing
@@ -177,6 +177,8 @@ async def run_config(
     # Before anything is generated or written: can the grading interpreter import pytest?
     try:
         await check_pytest(sandbox)
+        if any(task.language == "typescript" for _, task in tasks):
+            await check_npm(sandbox)
     except BaseException:
         # Also after Ctrl-C during an image pull: a preflight container created meanwhile.
         if sandbox is not None:

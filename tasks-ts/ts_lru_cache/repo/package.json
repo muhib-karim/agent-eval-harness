@@ -1,0 +1,8 @@
+{
+  "name": "agent-eval-ts-lru-cache",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=tap"
+  }
+}

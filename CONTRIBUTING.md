@@ -32,7 +32,9 @@ A new task needs a precise prompt, a `category`, hidden pytest files with at lea
 an independent reference solution saved as `tests/fixtures/reference/<task_id>.py`, outside the
 task directory. Bug-fix tasks also need a `starter` file and an issue-style prompt. Repository
 tasks (`kind: repo`) instead ship a `repo/` snapshot directory and their reference is a unified
-diff, `tests/fixtures/reference/<task_id>.patch`. See
+diff, `tests/fixtures/reference/<task_id>.patch`. TypeScript/Node repository tasks
+(`language: typescript`) live in `tasks-ts/`, need a `package.json` in the snapshot and are
+graded with `npm test` (Node.js 24+). See
 [docs/reference.md](docs/reference.md#writing-a-task). Before submitting:
 
 - `agent-eval validate-task tasks/<id>/task.yaml --reference tests/fixtures/reference/<id>.py`

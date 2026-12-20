@@ -103,8 +103,10 @@ pipx install '.[grade]'          # or: python -m venv .venv && . .venv/bin/activ
 agent-eval run examples/mock-demo.yaml --out runs/demo
 ```
 
-The demo needs no network access or credentials. It runs the 19 tasks × two mock "models" × two
-repeats (76 attempts, about a minute). `mock-reference` submits each task's reference solution
+The demo needs no network access or credentials. It runs the 19 Python tasks × two mock "models"
+× two repeats (76 attempts, about a minute). TypeScript/Node tasks live in `tasks-ts/` and have
+their own offline demo, `agent-eval run examples/mock-demo-ts.yaml` (3 tasks × 2 models × 2
+repeats), which needs Node.js 24 or newer with npm. `mock-reference` submits each task's reference solution
 and `mock-wrong` submits a module that returns `None` for everything, so the run exercises the
 harness, not a model. Open `runs/demo/report.html` in a browser; a Markdown rendering of the same
 kind of run is in [docs/sample-report.md](docs/sample-report.md).
@@ -229,6 +231,9 @@ isolation:
   needs `--force`; a downgraded run is flagged in `summary.json` (`models[].isolation`),
   `report.html` and the Markdown report.
 - Custom runners that start their own processes are not containerised.
+- TypeScript/Node tasks need Node.js 24+ and npm in the image used for grading (the bundled
+  Dockerfile image does not install Node); a run that includes them stops at the npm preflight
+  with exit code 2 when npm is missing.
 - **Resume** requires the same isolation mode as the interrupted run, after `--isolation`: a run
   started with `--isolation docker` must be resumed with it. Runs recorded before isolation
   existed count as `local`. The fallback permission is not recorded: give it again on
@@ -322,8 +327,9 @@ stay as recorded, and no estimate is written into it.
 
 ## Task catalogue
 
-19 tasks: 16 single-module Python tasks (four per category) and 3 repository tasks in
-`repository`, 322 hidden tests in total. Reference solutions are kept out of the task
+22 tasks: 16 single-module Python tasks (four per category), 3 Python repository tasks in
+`repository` (`tasks/`) and 3 TypeScript/Node repository tasks in `typescript` (`tasks-ts/`),
+357 hidden tests in total. Reference solutions are kept out of the task
 directories, in `tests/fixtures/reference/`. Bug-fix tasks give the model a buggy module plus an
 issue report and ask for the fixed module; their hidden tests catch the bug and guard against
 regressions.
@@ -336,6 +342,16 @@ in, and runs them. Files a diff may not touch (`.git`, `__pycache__`, `node_modu
 prompt file) are ignored or rejected, and the hidden tests are copied in only after the diff is
 applied, so an agent cannot edit or pre-seed them. The graded diff is saved as
 `attempts/<id>/agent.patch` instead of `solution.py`.
+
+**TypeScript/Node tasks** (`kind: repo`, `language: typescript`) live in `tasks-ts/`. Their
+snapshot has a `package.json` whose `test` script runs `node --test --test-reporter=tap`; the
+grader resets the workdir to the snapshot, applies the agent's diff, restores the snapshot's
+`package.json` (so the test command cannot be rewritten), copies the hidden `*.test.ts` files
+into `tests/test_NNN.test.ts`, and runs `npm test --silent`. The TAP summary gives the pass
+count: all tests must pass with exit code 0, skipped or cancelled tests make it a `fail`, and a
+missing summary or an unexpected exit code is an `error`. Node.js 24 or newer is required (it
+runs TypeScript directly); before generating, the run checks that `npm` is available and exits
+with code 2 if it is not.
 
 | Task | Category | What it asks for | Hidden tests |
 | --- | --- | --- | ---: |
@@ -358,6 +374,9 @@ applied, so an agent cannot edit or pre-seed them. The graded diff is saved as
 | `repo_inventory` | repository | All-or-nothing stock reservations that respect existing holds | 13 |
 | `repo_markdown_tables` | repository | Markdown table escaping, validation, widths and alignment | 13 |
 | `repo_date_ranges` | repository | Sorted, validated merging of adjacent inclusive date ranges and totals | 17 |
+| `ts_slugify` | typescript | `slugify` with ASCII rules, separator collapsing and trimming | 10 |
+| `ts_query_string` | typescript | Query parsing with percent decoding, repeated keys and a null prototype | 12 |
+| `ts_lru_cache` | typescript | `LRUCache` with capacity validation, recency tracking and eviction | 13 |
 
 ## Architecture
 
@@ -564,15 +583,17 @@ the unchanged 17 October results with the 1.3.0 bootstrap.
   access. Run untrusted generations only in a container: per attempt with
   [`--isolation docker`](#isolation), or the whole harness as in [SECURITY.md](SECURITY.md). A
   container shares the host kernel; it is not a VM.
-- Python only; each task is a single standalone module and no dependencies are installed.
+- Single-module tasks are Python only; repository tasks exist for Python and TypeScript/Node
+  (Node.js 24+ for TypeScript), and no third-party dependencies are installed.
 - The tasks are small and public. Models may have memorized similar problems, and the tests
   check only the stated contract, not code quality.
 - Only HTTP runners retry transient provider errors ([Retries](#retries)); a failure that
   persists after the retries is recorded as an `error` attempt.
 - The agent-CLI presets follow each tool's documented headless mode and are tested with a fake CLI
   in CI, not against the real tools; flags can change between CLI releases.
-- Only the entrypoint is archived from a CLI agent's workdir, and captured output is capped at
-  1 MB per process. Process-group cleanup is POSIX-only.
+- Module tasks archive only the entrypoint from a CLI agent's workdir; repository tasks archive
+  the diff against the snapshot (`agent.patch`). Captured output is capped at 1 MB per process.
+  Process-group cleanup is POSIX-only.
 - CI runs on Linux only. The Windows code paths and macOS are not exercised by any test run.
 
 ## Applied engineering notes
@@ -584,7 +605,6 @@ No new live benchmark result is claimed.
 ## Roadmap
 
 - Measured runs of the agent-CLI presets against the real tools.
-- Tasks in languages other than Python, and repository-level tasks graded from a patch.
 
 ## Development
 
@@ -595,16 +615,18 @@ mypy --strict                           # type-check src/ and tests/
 pytest                                  # branch coverage gate 95%, warnings are errors
 python -m build                         # sdist + wheel
 agent-eval run examples/mock-demo.yaml  # end-to-end offline demo
+agent-eval run examples/mock-demo-ts.yaml  # TypeScript/Node demo (Node.js 24+)
 ```
 
 The Makefile wraps the same steps: `make install`, `make lint typecheck test`, `make demo`.
 
 [CI](.github/workflows/ci.yml) runs lint, format, strict mypy and the tests with the coverage
 gate on Python 3.11 to 3.14, builds the sdist and wheel, audits the installed dependencies with
-pip-audit, runs the offline demo from a non-editable install, builds the Docker image and runs
-the demo inside it with `--network none`, and scans the history with a checksum-verified
-gitleaks. Both demo jobs check the pass rates, because `run` exits 0 even when every attempt
-fails. CI also runs weekly, so a new advisory surfaces without a push. Every action is pinned to
+pip-audit, runs the offline demos from a non-editable install, builds the Docker image and runs
+the Python demo inside it with `--network none`, and scans the history with a checksum-verified
+gitleaks. The Python check matrix and the offline demo set up Node.js 24 for the TypeScript
+tasks and their `npm test` graders; the offline demo also runs `examples/mock-demo-ts.yaml`.
+Both demo jobs check the pass rates, because `run` exits 0 even when every attempt fails. CI also runs weekly, so a new advisory surfaces without a push. Every action is pinned to
 a commit SHA. [CodeQL](.github/workflows/codeql.yml)
 runs on pushes, pull requests and weekly; recorded model outputs under `results/` are evaluation
 data and are excluded from scanning ([why](CONTRIBUTING.md#code-scanning)). Dependabot keeps pip
@@ -615,14 +637,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and
 [CHANGELOG.md](CHANGELOG.md).
 
 ```text
-src/agent_eval/        package: _accel, cli, engine, grader, isolation, retry, process, results,
-                       stats, report, context_compare, specs
+src/agent_eval/        package: _accel, cli, engine, grader, isolation, patch, pricing, retry,
+                       process, results, stats, report, context_compare, specs
 rust/eval_fast/        optional PyO3 + Rayon native Rust accelerator crate
 benchmarks/            reproducible pure-Python vs Rust benchmark harness
   runners/             Runner protocol + registry, HTTP adapters, CLI runner + presets, mock
   templates/           self-contained HTML report template
-tasks/<id>/            task.yaml, hidden_tests.py (+ starter.py for bug-fix tasks)
-tests/                 pytest suite (no network); fixtures/reference/ holds task solutions
+tasks/<id>/            task.yaml, hidden_tests.py (+ starter.py for bug-fix tasks); repo/ snapshot for repository tasks
+tasks-ts/<id>/         TypeScript/Node repository tasks: task.yaml, repo/ snapshot, hidden.test.ts
+pricing/               2026-10.yaml, versioned list prices for estimated cost
+tests/                 pytest suite (no network); fixtures/reference/ holds task solutions and reference patches
 examples/              mock demo, real-model, agent-CLI and measured-run configs
 results/               committed evidence for each measured run
 docs/                  reference.md, context-engineering.md, sample report, banner and screenshots
@@ -631,8 +655,8 @@ docs/                  reference.md, context-engineering.md, sample report, bann
 
 ## Tech stack
 
-- **Languages:** Python, Rust (optional PyO3 + Rayon accelerator)
-- **Frameworks and tools:** Pydantic, httpx, pytest, Ruff, mypy, Docker
+- **Languages:** Python, TypeScript/Node (task graders), Rust (optional PyO3 + Rayon accelerator)
+- **Frameworks and tools:** Pydantic, httpx, pytest, Node.js 24+ / npm, Ruff, mypy, Docker
 - **CI:** GitHub Actions
 
 ## Contributing
