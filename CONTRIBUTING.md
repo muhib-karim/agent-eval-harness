@@ -20,7 +20,7 @@ scan and the offline demo. Pull requests should pass all of them.
   and must stay at or above 95% (`pyproject.toml`). A warning raised during the tests is an
   error.
 - The version is written once, in `src/agent_eval/__init__.py`. Between releases it is a
-  development version such as `1.4.0.dev0`, because every run records it in `metadata.json`.
+  development version such as `1.5.0.dev0`, because every run records it in `metadata.json`.
 - Tests must not touch the network. Use `httpx.MockTransport` for HTTP runners and the `mock`
   runner or a registered fake for engine tests.
 - Never save response bodies, request URLs or headers from HTTP errors. They can contain

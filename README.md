@@ -117,13 +117,14 @@ grading interpreter cannot import it. To install a tagged release build instead 
 [release workflow](.github/workflows/release.yml)):
 
 ```sh
-pip install "agent-eval-harness[grade] @ https://github.com/muhib-karim/agent-eval-harness/releases/download/v1.3.0/agent_eval_harness-1.3.0-py3-none-any.whl"
+pip install "agent-eval-harness[grade] @ https://github.com/muhib-karim/agent-eval-harness/releases/download/v1.4.0/agent_eval_harness-1.4.0-py3-none-any.whl"
 ```
 
-The wheel holds only the `agent_eval` package. The bundled tasks and the example configs are in
-the repository, so the demo and `agent-eval list-tasks` need a checkout. `main` is
-`1.4.0.dev0`: `--isolation`, `--max-retries`, `--allow-local-fallback` and `compare-context`
-below are on `main` and not in the v1.3.0 wheel.
+The wheel holds only the `agent_eval` package. The bundled tasks, the pricing file and the
+example configs are in the repository, so the demo and `agent-eval list-tasks` need a checkout.
+v1.4.0 includes `--isolation`, `--max-retries`, `--allow-local-fallback`, `--pricing` and
+`compare-context`, the repository and TypeScript/Node task types, and the optional Rust
+accelerator. Between releases `main` carries a development version such as `1.5.0.dev0`.
 
 ## Usage
 
@@ -159,8 +160,6 @@ Config fields, runner options, the task format, the JSONL schema and exit codes 
 in [docs/reference.md](docs/reference.md).
 
 ## Isolation
-
-> Unreleased: on `main` (1.4.0.dev0), not in the v1.3.0 wheel.
 
 `--isolation docker` (or `isolation: {mode: docker}` in the run config; the flag wins) runs each
 attempt's untrusted code in its own throwaway container: the `cli` runner's agent command and the
@@ -245,8 +244,6 @@ isolation:
 older files without it still load, resume and report, and `schema_version` stays `"1.0"`.
 
 ## Retries
-
-> Unreleased: on `main` (1.4.0.dev0), not in the v1.3.0 wheel.
 
 The `openai` and `anthropic` runners retry a request that failed for a transient reason, with
 jittered exponential backoff. Every retry is recorded on the attempt, so a run that needed
@@ -574,7 +571,7 @@ the unchanged 17 October results with the 1.3.0 bootstrap.
   tests, starters and references; JSONL flushed after each attempt. Resume refuses to continue
   if the resolved config or any hashed task file changed, and records its own config hash and
   harness and Python versions next to the original ones. Between releases `main` carries a
-  development version (`1.4.0.dev0`), so a run's `harness_version` tells a release from `main`.
+  development version (such as `1.5.0.dev0`), so a run's `harness_version` tells a release from `main`.
 
 ## Limitations
 
