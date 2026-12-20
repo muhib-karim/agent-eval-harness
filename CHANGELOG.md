@@ -8,6 +8,16 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Patch-graded repository tasks (`kind: repo`): a task ships a `repo/` snapshot directory and
+  hidden pytest files; the agent edits the snapshot (a CLI agent in place, an HTTP model by
+  returning a unified diff) and the grader computes the agent's diff, applies it to a clean copy
+  of the snapshot, copies the hidden tests in and runs them. Diff generation and application are
+  pure Python (`agent_eval.patch`): text files only, no git needed, ignored paths (`.git`,
+  `__pycache__`, `node_modules`, `_agent_prompt.txt`) are never part of a diff and a patch that
+  names them, an absolute path, `..`, a symlink or a rename is rejected. The graded diff is
+  archived as `attempts/<id>/agent.patch`; the mock runner applies `<task_id>.patch` references;
+  `validate-task --reference fix.patch` works; snapshot files are hashed for resume integrity.
+  Three example tasks ship: `repo_inventory`, `repo_markdown_tables`, `repo_date_ranges`.
 - Versioned pricing file and cost estimates: `agent-eval run --pricing FILE` and
   `agent-eval report --pricing FILE` add an **Estimated cost (USD, estimated)** column computed
   from list prices times provider-reported token counts. It is reported separately from the

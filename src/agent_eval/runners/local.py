@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from agent_eval.isolation import Sandbox
+from agent_eval.patch import PatchError, apply_patch
 from agent_eval.process import run_process
 from agent_eval.runners.base import Generation, RunnerError
 from agent_eval.runners.presets import BASE_ENV, PRESETS, PresetName, parse_usage
@@ -95,18 +96,25 @@ class CLIRunner:
 
     async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
         prompt_file = workdir / "_agent_prompt.txt"
-        instruction = (
-            f"Fix the bug described below in {task.entrypoint}, which is in this directory."
-            if task.starter
-            else f"Write your Python implementation to {task.entrypoint}."
-        )
+        if task.kind == "repo":
+            instruction = (
+                "Work in the current repository directory. Edit the repository files in place "
+                "to complete the task; your changes are captured as a diff against the snapshot."
+            )
+        elif task.starter:
+            instruction = (
+                f"Fix the bug described below in {task.module_entrypoint}, "
+                "which is in this directory."
+            )
+        else:
+            instruction = f"Write your Python implementation to {task.module_entrypoint}."
         prompt = f"{instruction}\n\n{task.prompt}"
         prompt_file.write_text(prompt, encoding="utf-8")
         values = {
             "prompt": prompt,
             "prompt_file": str(prompt_file),
             "workdir": str(workdir),
-            "entrypoint": task.entrypoint,
+            "entrypoint": task.entrypoint or "",
         }
         template, literal = self.options.template()
         args = [part.format(**values) for part in template] + literal
@@ -147,10 +155,10 @@ class MockOptions(StrictModel):
     # The engine resolves a relative path against the run config's directory.
     reference_dir: str | None = None
 
-    def reference_file(self, task_id: str) -> Path | None:
+    def reference_file(self, task_id: str, *, suffix: str = ".py") -> Path | None:
         if self.reference_dir is None:
             return None
-        return Path(self.reference_dir) / f"{task_id}.py"
+        return Path(self.reference_dir) / f"{task_id}{suffix}"
 
 
 class MockRunner:
@@ -158,7 +166,27 @@ class MockRunner:
         self.options = MockOptions.model_validate(options)
         self.task_path = task_path
 
+    def _reference_patch(self, task: TaskSpec) -> str:
+        if task.id in self.options.fixtures:
+            return task_file(self.task_path, self.options.fixtures[task.id]).read_text("utf-8")
+        if (reference := self.options.reference_file(task.id, suffix=".patch")) is not None:
+            if not reference.is_file():
+                raise RunnerError(f"no reference solution for task {task.id}")
+            return reference.read_text(encoding="utf-8")
+        return task_file(self.task_path, task.reference).read_text(encoding="utf-8")
+
     async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
+        if task.kind == "repo":
+            if self.options.variant == "wrong":
+                return Generation(
+                    "# Deliberately wrong offline fixture: no changes to the repository.\n"
+                )
+            patch_text = self._reference_patch(task)
+            try:
+                apply_patch(workdir, patch_text)
+            except PatchError as exc:
+                raise RunnerError(f"reference patch does not apply: {exc}") from exc
+            return Generation(patch_text)
         if self.options.variant == "wrong":
             code = (
                 "# Deliberately wrong offline fixture.\n"
@@ -172,5 +200,5 @@ class MockRunner:
             code = reference.read_text(encoding="utf-8")
         else:
             code = task_file(self.task_path, task.reference).read_text(encoding="utf-8")
-        (workdir / task.entrypoint).write_text(code, encoding="utf-8")
+        (workdir / task.module_entrypoint).write_text(code, encoding="utf-8")
         return Generation(code)

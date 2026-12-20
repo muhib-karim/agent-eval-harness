@@ -8,12 +8,21 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, TypeVar
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from agent_eval.isolation import IsolationOptions
 from agent_eval.retry import RetryPolicy
 
 PositiveSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+TaskKind = Literal["module", "repo"]
+TaskLanguage = Literal["python"]
 
 
 class StrictModel(BaseModel):
@@ -24,11 +33,18 @@ class TaskSpec(StrictModel):
     id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     title: str = Field(min_length=1)
     prompt: str = Field(min_length=1)
-    language: Literal["python"] = "python"
-    entrypoint: str
+    # module: one Python file written by the agent and graded by pytest.
+    # repo: a repository snapshot the agent edits; the grader applies the agent's diff to a
+    # fresh copy of the snapshot, adds the hidden tests and runs them (pytest or npm test).
+    kind: TaskKind = "module"
+    language: TaskLanguage = "python"
+    # Module tasks: the file the agent writes. Repository tasks have no entrypoint.
+    entrypoint: str | None = None
     hidden_tests: list[str] = Field(min_length=1)
+    # Repository tasks: directory snapshot relative to the task directory.
+    repo: str | None = None
     reference: str = "reference.py"
-    # Bug-fix tasks ship the code to repair. It is placed at the entrypoint before generation.
+    # Bug-fix module tasks ship the code to repair, placed at the entrypoint before generation.
     starter: str | None = None
     timeout_s: PositiveSeconds = 10
     tags: list[str] = Field(default_factory=list)
@@ -37,12 +53,38 @@ class TaskSpec(StrictModel):
 
     @field_validator("entrypoint")
     @classmethod
-    def valid_entrypoint(cls, value: str) -> str:
+    def valid_entrypoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*\.py", value):
             raise ValueError("entrypoint must be a plain Python module filename")
         if value in {"conftest.py", "pytest.py", "sitecustomize.py", "usercustomize.py"}:
             raise ValueError("entrypoint collides with test infrastructure")
         return value
+
+    @model_validator(mode="after")
+    def consistent_kind(self) -> TaskSpec:
+        if self.kind == "module":
+            if self.entrypoint is None:
+                raise ValueError("module tasks need an entrypoint")
+            if self.repo is not None:
+                raise ValueError("repo applies only to kind: repo")
+            return self
+        if self.repo is None:
+            raise ValueError("repo tasks need a repo snapshot directory")
+        if self.entrypoint is not None:
+            raise ValueError("repo tasks have no entrypoint; the agent edits the snapshot")
+        if self.starter is not None:
+            raise ValueError("repo tasks ship their starting point as the snapshot")
+        if "reference" not in self.model_fields_set:
+            self.reference = "reference.patch"
+        return self
+
+    @property
+    def module_entrypoint(self) -> str:
+        if self.entrypoint is None:
+            raise ValueError("repository tasks have no entrypoint")
+        return self.entrypoint
 
 
 class ModelSpec(StrictModel):
@@ -99,6 +141,19 @@ def task_file(task_path: Path, filename: str) -> Path:
     return candidate
 
 
+def task_dir(task_path: Path, dirname: str) -> Path:
+    """Reject missing directories and paths/symlinks outside the task directory."""
+    root = task_path.resolve().parent
+    candidate = (root / dirname).resolve()
+    if Path(dirname).is_absolute() or not candidate.is_relative_to(root):
+        raise ValueError(f"task directory must stay inside its directory: {dirname}")
+    if not candidate.is_dir():
+        raise ValueError(f"missing task directory: {dirname}")
+    if not any(candidate.iterdir()):
+        raise ValueError(f"empty task directory: {dirname}")
+    return candidate
+
+
 def load_task(path: Path, *, require_reference: bool = False) -> TaskSpec:
     spec = _parse(TaskSpec, path)
     if len(set(spec.hidden_tests)) != len(spec.hidden_tests):
@@ -107,6 +162,13 @@ def load_task(path: Path, *, require_reference: bool = False) -> TaskSpec:
         task_file(path, filename)
     if spec.starter is not None:
         task_file(path, spec.starter)
+    if spec.repo is not None:
+        repo = task_dir(path, spec.repo)
+        for entry in repo.rglob("*"):
+            if entry.is_symlink():
+                raise ValueError(
+                    f"repo snapshot must not contain symlinks: {entry.relative_to(repo)}"
+                )
     if require_reference:
         task_file(path, spec.reference)
     return spec

@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
+from agent_eval.patch import PatchError, parse_patch, snapshot_text
 from agent_eval.specs import TaskSpec
 
 
@@ -50,7 +51,7 @@ class RunnerError(Exception):
 
 class Runner(Protocol):
     async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
-        """Write ``task.entrypoint`` into ``workdir`` and return the raw output and usage."""
+        """Write the solution (or apply the diff) in ``workdir``; return output and usage."""
 
 
 class RunnerFactory(Protocol):
@@ -114,17 +115,59 @@ def _language(info: str) -> str:
     return words[0].lstrip(".").lower() if words else ""
 
 
-def generation_prompt(task: TaskSpec, starter_source: str | None = None) -> str:
+def _looks_like_diff(body: str) -> bool:
+    head = body.lstrip("\n")
+    return head.startswith("diff --git ") or (
+        head.startswith("--- ") and "\n+++ " in head and "\n@@ " in head
+    )
+
+
+def extract_diff(reply: str) -> str:
+    """The unified diff in a reply's ```diff / ```patch block, else an unlabeled diff block.
+
+    The diff is parsed before it is accepted, so a transcript or prose in a diff fence is an
+    extraction failure rather than a patch that silently changes nothing."""
+    blocks = re.findall(r"^[ \t]*(`{3,}|~{3,})([^\n]*)\n(.*?)^\s*\1\s*$", reply, re.M | re.S)
+    selected = [body for _, info, body in blocks if _language(info) in {"diff", "patch"}]
+    if not selected:
+        selected = [
+            body for _, info, body in blocks if _language(info) == "" and _looks_like_diff(body)
+        ]
+    if not selected:
+        raise RunnerError("reply contains no diff or patch code block", raw_output=reply)
+    diff = "\n".join(textwrap.dedent(body).strip("\n") for body in selected) + "\n"
+    try:
+        parse_patch(diff)
+    except PatchError as exc:
+        raise RunnerError(
+            f"model reply is not a valid unified diff ({exc})", raw_output=reply
+        ) from None
+    return diff
+
+
+def generation_prompt(
+    task: TaskSpec, starter_source: str | None = None, *, workdir: Path | None = None
+) -> str:
+    if task.kind == "repo":
+        snapshot = snapshot_text(workdir) if workdir is not None else ""
+        return (
+            "Work in the repository below to complete the task. The grader applies a unified "
+            "diff of your changes to a clean copy of the repository.\n"
+            "Return the complete unified diff (git style: ---/+++ headers and @@ hunks) in a "
+            "single diff code block; do not return whole files or prose.\n\n"
+            f"{task.prompt}\n\nRepository snapshot:\n\n{snapshot}"
+        )
+    entrypoint = task.module_entrypoint
     if starter_source is None:
         return (
-            f"Implement this Python task in {task.entrypoint}. "
+            f"Implement this Python task in {entrypoint}. "
             "Use only the Python standard library.\n"
             "Return the complete source code in a single Python code block.\n\n" + task.prompt
         )
     return (
-        f"Fix the bug described below in {task.entrypoint}. Use only the Python standard library.\n"
+        f"Fix the bug described below in {entrypoint}. Use only the Python standard library.\n"
         "Return the complete fixed module in a single Python code block.\n\n"
-        f"{task.prompt}\n\nCurrent {task.entrypoint}:\n\n```python\n{starter_source}```\n"
+        f"{task.prompt}\n\nCurrent {entrypoint}:\n\n```python\n{starter_source}```\n"
     )
 
 
@@ -132,5 +175,5 @@ def starter_source(task: TaskSpec, workdir: Path) -> str | None:
     """The bug-fix starter the engine placed at the entrypoint, if the task has one."""
     if task.starter is None:
         return None
-    path = workdir / task.entrypoint
+    path = workdir / task.module_entrypoint
     return path.read_text(encoding="utf-8") if path.is_file() else None

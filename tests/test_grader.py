@@ -34,7 +34,7 @@ def test_grade_outcomes(
     task = load_task(task_path)
     if outcome == "timeout":
         task = task.model_copy(update={"timeout_s": 0.7})
-    (workdir / task.entrypoint).write_text(source)
+    (workdir / task.module_entrypoint).write_text(source)
     result = asyncio.run(grade(task, task_path, workdir))
     assert result.outcome == outcome, result.log
     assert (result.passed, result.total) == (passed, total)
@@ -44,7 +44,7 @@ def test_grade_outcomes(
 def test_missing_and_symlink_entrypoint(task_path: Path, workdir: Path) -> None:
     task = load_task(task_path)
     assert asyncio.run(grade(task, task_path, workdir)).outcome == "error"
-    (workdir / task.entrypoint).symlink_to(task_path.parent / "reference.py")
+    (workdir / task.module_entrypoint).symlink_to(task_path.parent / "reference.py")
     assert asyncio.run(grade(task, task_path, workdir)).outcome == "error"
 
 

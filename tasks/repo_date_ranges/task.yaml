@@ -1,0 +1,25 @@
+id: repo_date_ranges
+title: Fix inclusive date range merging and totals
+prompt: |
+  The `dateranges` package merges inclusive date ranges. A range is a pair `(start, end)` of
+  ISO dates in `YYYY-MM-DD` form. Several behaviours are wrong:
+
+  - `merge_ranges(ranges)` does not sort its input, and only merges ranges that overlap; two
+    ranges that are adjacent (the next starts the day after the current one ends) must also
+    merge into one.
+  - Neither function validates its input. Every range must be a pair of exactly two dates in
+    `YYYY-MM-DD` form with `start <= end`; otherwise raise `ValueError` (dates such as
+    `20260101` or `2026-1-1` are not in that form).
+  - `total_days(ranges)` counts `end - start` days per input range, so it misses the last day
+    of every range and double counts overlapping ranges. It must return the number of
+    calendar days in the union of the ranges, counting both endpoints of each range.
+
+  Fix the package so `merge_ranges` returns sorted merged ranges as `(start, end)` ISO strings
+  and `total_days` returns the inclusive union size. Empty input gives `[]` and `0`.
+kind: repo
+language: python
+repo: repo
+hidden_tests: [hidden_tests.py]
+category: repository
+timeout_s: 60
+tags: [repository, parsing]

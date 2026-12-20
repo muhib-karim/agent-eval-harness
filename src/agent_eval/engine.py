@@ -20,6 +20,7 @@ import yaml
 from agent_eval import __version__
 from agent_eval.grader import Grade, check_pytest, grade
 from agent_eval.isolation import IsolationMode, select_isolation
+from agent_eval.patch import PatchError, apply_patch, snapshot_files
 from agent_eval.pricing import PricingTable, apply_pricing
 from agent_eval.report import render_report
 from agent_eval.results import Attempt, hash_manifest_files, summarize
@@ -28,7 +29,14 @@ from agent_eval.runners import create_runner
 from agent_eval.runners.base import Generation, Runner, RunnerError
 from agent_eval.runners.http import HTTPRunner
 from agent_eval.runners.local import CLIOptions, CLIRunner, MockOptions
-from agent_eval.specs import TaskSpec, discover_tasks, load_config, load_task, task_file
+from agent_eval.specs import (
+    TaskSpec,
+    discover_tasks,
+    load_config,
+    load_task,
+    task_dir,
+    task_file,
+)
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -48,14 +56,23 @@ def atomic_write_text(path: Path, content: str) -> None:
 
 
 async def validate_task(path: Path, reference: Path | None = None) -> Grade:
-    """Grade a reference solution: the task's own ``reference`` file or an external one."""
+    """Grade a reference solution: the task's own ``reference`` file or an external one.
+
+    For repository tasks the reference is a patch, applied to a fresh copy of the snapshot."""
     task = load_task(path, require_reference=reference is None)
     source = task_file(path, task.reference) if reference is None else reference
     with tempfile.TemporaryDirectory(
         prefix="agent-eval-validate-", ignore_cleanup_errors=True
     ) as directory:
         workdir = Path(directory)
-        (workdir / task.entrypoint).write_bytes(source.read_bytes())
+        if task.kind == "repo":
+            shutil.copytree(task_dir(path, task.repo or ""), workdir, dirs_exist_ok=True)
+            try:
+                apply_patch(workdir, source.read_text(encoding="utf-8"))
+            except PatchError as exc:
+                return Grade("error", log=f"reference patch does not apply: {exc}")
+        else:
+            (workdir / task.module_entrypoint).write_bytes(source.read_bytes())
         return await grade(task, path, workdir)
 
 
@@ -218,13 +235,16 @@ async def run_config(
     seen_source_paths: set[Path] = set()
     for path, task in tasks:
         sources = [path, *(task_file(path, name) for name in task.hidden_tests)]
-        if task.starter is not None:
+        if task.kind == "repo":
+            sources.extend(snapshot_files(task_dir(path, task.repo or "")))
+        elif task.starter is not None:
             sources.append(task_file(path, task.starter))
         if (path.parent / task.reference).is_file():
             sources.append(task_file(path, task.reference))
         for mock in mock_models:
             if mock.variant == "reference":
-                reference = mock.reference_file(task.id)
+                suffix = ".patch" if task.kind == "repo" else ".py"
+                reference = mock.reference_file(task.id, suffix=suffix)
                 if task.id in mock.fixtures:
                     sources.append(task_file(path, mock.fixtures[task.id]))
                 elif reference and reference.is_file():
@@ -326,9 +346,14 @@ async def run_config(
                 ) as directory:
                     workdir = Path(directory)
                     try:
-                        if task.starter is not None:
+                        if task.kind == "repo":
+                            shutil.copytree(
+                                task_dir(task_path, task.repo or ""), workdir, dirs_exist_ok=True
+                            )
+                        elif task.starter is not None:
                             shutil.copyfile(
-                                task_file(task_path, task.starter), workdir / task.entrypoint
+                                task_file(task_path, task.starter),
+                                workdir / task.module_entrypoint,
                             )
                         generated = await runner.generate(task, workdir)
                         generation_end = time.perf_counter()
@@ -342,12 +367,17 @@ async def run_config(
                     except Exception as exc:
                         generation_end = time.perf_counter()
                         error = f"attempt failed: {type(exc).__name__}"
-                    entrypoint = workdir / task.entrypoint
-                    if entrypoint.is_file() and not entrypoint.is_symlink():
-                        (artifact_dir / "solution.py").write_text(
-                            redact(entrypoint.read_text(encoding="utf-8", errors="replace")),
-                            encoding="utf-8",
+                    if task.kind == "repo":
+                        (artifact_dir / "agent.patch").write_text(
+                            redact(graded.diff or ""), encoding="utf-8"
                         )
+                    else:
+                        entrypoint = workdir / task.module_entrypoint
+                        if entrypoint.is_file() and not entrypoint.is_symlink():
+                            (artifact_dir / "solution.py").write_text(
+                                redact(entrypoint.read_text(encoding="utf-8", errors="replace")),
+                                encoding="utf-8",
+                            )
                 if workdir.exists():
                     print(
                         f"agent-eval: warning: could not remove workdir {workdir}",

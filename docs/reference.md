@@ -50,7 +50,9 @@ the config. The base URL must include the API version path; the runner appends
 wall-clock deadline, not a per-read timeout. Redirects are not followed.
 
 The prompt asks for one Python code block. `extract_code` in `runners/base.py` takes Python-labelled
-fences first, then unlabelled fences, and tolerates a missing closing fence.
+fences first, then unlabelled fences, and tolerates a missing closing fence. For repository tasks
+the prompt includes the snapshot's text files and asks for a unified diff in a `diff` or `patch`
+code block; `extract_diff` validates it and it is applied to the workdir.
 
 Token counts come from the response's `usage` object. Reported cost is recorded only if the
 response includes `usage.cost_usd`. A separate, optional estimate comes from a versioned pricing
@@ -85,7 +87,8 @@ tasks: [../tasks/*/task.yaml]
 ```
 
 The command runs with the fresh workdir as its cwd and must write the entrypoint file itself
-(for bug-fix tasks the buggy starter is already there). Its stdout/stderr are saved as
+(for bug-fix tasks the buggy starter is already there; for repository tasks the workdir is the
+snapshot and the agent edits its files in place). Its stdout/stderr are saved as
 `model-output.txt` but not treated as code. stdin is `/dev/null`. A non-zero exit is recorded
 as an `error` attempt. On POSIX, anything left in the command's process group is killed when it
 exits or times out.
@@ -124,8 +127,9 @@ See [`examples/agent-clis.yaml`](../examples/agent-clis.yaml).
 `reference` copies a known-good solution to the entrypoint: the file named in `fixtures`, else
 `<reference_dir>/<task_id>.py`, else the task's own `reference.py`. The bundled demo uses
 `reference_dir: ../tests/fixtures/reference`.
-`wrong` writes a module whose `__getattr__` returns a function that returns `None` for every name.
-It exists to exercise the harness offline. It says nothing about any model.
+`wrong` writes a module whose `__getattr__` returns a function that returns `None` for every name
+(for repository tasks it leaves the snapshot unchanged). It exists to exercise the harness
+offline. It says nothing about any model. For repository tasks the reference is `<task_id>.patch`.
 
 ## Writing a task
 
@@ -186,6 +190,46 @@ Constraints to design around:
 - Put every error type and boundary rule the tests check into the prompt. The tests should
   check the stated contract, not requirements the prompt never mentions.
 
+### Repository tasks
+
+A repository task sets `kind: repo` and ships a snapshot directory (`repo:`) instead of an
+`entrypoint`:
+
+```yaml
+id: repo_answer
+title: Fix the repository bug
+prompt: |
+  Describe the bug, the files involved and every behaviour the tests check.
+kind: repo
+language: python
+repo: repo                 # snapshot directory relative to task.yaml
+hidden_tests: [hidden_tests.py]
+category: repository
+timeout_s: 60
+reference: reference.patch # default for repo tasks; used only if present in the task dir
+```
+
+The task directory holds `task.yaml`, the `repo/` snapshot (plain files, no symlinks) and the
+hidden pytest files. The reference solution is a unified diff (`tests/fixtures/reference/<id>.patch`
+for the bundled tasks) that turns the snapshot into a correct repository.
+
+How it is graded: the engine copies `repo/` into the attempt workdir before generation. A `cli`
+agent edits the files there; an HTTP runner is sent the snapshot's text files and must answer
+with a `diff` or `patch` code block, which is applied to the workdir. After generation the
+grader computes the unified diff between the snapshot and the workdir (text files only; `.git`,
+`__pycache__`, `.pytest_cache`, `node_modules`, `.mypy_cache`, `.ruff_cache` and
+`_agent_prompt.txt` are ignored), resets the workdir to the snapshot, applies the diff, copies
+the hidden tests into a temporary `_hidden_*` directory inside the workdir, and runs pytest
+exactly as for module tasks. A patch that names an ignored directory, an absolute path, `..`,
+a symlink or a rename is rejected. The hidden tests therefore always come from the task, and a
+generated `conftest.py`, `pytest.ini` or `tests/` file cannot change what is graded.
+
+For the mock runner, a repository task's reference is `<task_id>.patch` in `reference_dir` (or
+the task's `reference` file if present), and the `wrong` variant makes no changes. The graded
+diff is saved as `attempts/<attempt>/agent.patch`; `solution.py` is written only for module
+tasks. `agent-eval validate-task path/to/task.yaml --reference fix.patch` applies a reference
+patch to a fresh snapshot and grades it.
+
 ## Run directory and JSONL schema
 
 ```text
@@ -196,7 +240,8 @@ summary.json                  # same data as `agent-eval report --format json`
 report.html
 attempts/attempt-000001/
     model-output.txt          # model reply, or CLI stdout+stderr
-    solution.py               # generated entrypoint, if one was written
+    solution.py               # module tasks: generated entrypoint, if one was written
+    agent.patch               # repository tasks: the diff of the agent's changes that was graded
     test.log                  # pytest stdout+stderr
 ```
 

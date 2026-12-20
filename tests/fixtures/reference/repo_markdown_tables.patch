@@ -1,0 +1,37 @@
+diff --git a/mdtable/table.py b/mdtable/table.py
+--- a/mdtable/table.py
++++ b/mdtable/table.py
+@@ -2,15 +2,17 @@
+ 
+ from __future__ import annotations
+ 
+-_ALIGN_MARKERS = {"left": ":---", "right": "---:", "center": ":---:"}
++_ALIGNMENTS = ("left", "right", "center")
+ 
+ 
+ def _escape(text: str) -> str:
+-    return text.replace("\n", "<br>")
++    return text.replace("|", "\\|").replace("\n", "<br>")
+ 
+ 
+ def _separator(align: str | None, width: int) -> str:
+-    return _ALIGN_MARKERS.get(align or "", "---").center(width, "-")
++    left = align in ("left", "center")
++    right = align in ("right", "center")
++    return (":" if left else "") + "-" * (width - left - right) + (":" if right else "")
+ 
+ 
+ def render_table(
+@@ -20,6 +22,12 @@
+ ) -> str:
+     if not headers:
+         raise ValueError("headers must not be empty")
++    if any(len(row) != len(headers) for row in rows):
++        raise ValueError("every row must have one cell per header")
++    if align is not None and (
++        len(align) != len(headers) or any(value not in _ALIGNMENTS for value in align)
++    ):
++        raise ValueError("align must name left, right or center once per header")
+     escaped_headers = [_escape(header) for header in headers]
+     escaped_rows = [[_escape(cell) for cell in row] for row in rows]
+     widths = [

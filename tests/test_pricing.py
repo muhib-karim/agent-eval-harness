@@ -210,7 +210,9 @@ def test_cli_report_with_pricing(tmp_path: Path) -> None:
 def test_cli_run_with_pricing_writes_estimates(config_path: Path, tmp_path: Path) -> None:
     class PricedRunner:
         async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
-            (workdir / task.entrypoint).write_text("def answer(): return 42\n", encoding="utf-8")
+            (workdir / task.module_entrypoint).write_text(
+                "def answer(): return 42\n", encoding="utf-8"
+            )
             return Generation("code", 1_000_000, 0, 0.25)
 
     def factory(options: dict[str, Any], *, task_path: Path) -> PricedRunner:
@@ -248,7 +250,9 @@ def test_cli_run_with_pricing_writes_estimates(config_path: Path, tmp_path: Path
 def test_run_config_applies_pricing_to_summary(config_path: Path, tmp_path: Path) -> None:
     class TokenRunner:
         async def generate(self, task: TaskSpec, workdir: Path) -> Generation:
-            (workdir / task.entrypoint).write_text("def answer(): return 42\n", encoding="utf-8")
+            (workdir / task.module_entrypoint).write_text(
+                "def answer(): return 42\n", encoding="utf-8"
+            )
             return Generation("code", 2_000_000, 1_000_000, None)
 
     def factory(options: dict[str, Any], *, task_path: Path) -> TokenRunner:

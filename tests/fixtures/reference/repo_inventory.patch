@@ -1,0 +1,19 @@
+diff --git a/inventory/stock.py b/inventory/stock.py
+--- a/inventory/stock.py
++++ b/inventory/stock.py
+@@ -26,11 +26,12 @@
+         return self._reserved.get(sku, 0)
+ 
+     def reserve(self, items: dict[str, int]) -> None:
++        if any(quantity <= 0 for quantity in items.values()):
++            raise StockError("quantity must be positive")
+         for sku, quantity in items.items():
+-            if quantity <= 0:
+-                raise StockError("quantity must be positive")
+-            if self._on_hand.get(sku, 0) < quantity:
++            if self.available(sku) < quantity:
+                 raise StockError(f"insufficient stock for {sku}")
++        for sku, quantity in items.items():
+             self._reserved[sku] = self._reserved.get(sku, 0) + quantity
+ 
+     def release(self, items: dict[str, int]) -> None:
