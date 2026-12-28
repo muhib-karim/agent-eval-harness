@@ -19,15 +19,15 @@
 <p align="center">
   <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/codeql.yml"><img src="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/coverage%20gate-95%25-brightgreen.svg" alt="Coverage gate: CI fails under 95% branch coverage"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="https://img.shields.io/github/v/release/muhib-karim/agent-eval-harness" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/muhib-karim/agent-eval-harness" alt="License: MIT"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg" alt="Python 3.11 | 3.12 | 3.13 | 3.14"></a>
-  <a href="https://muhib-karim.github.io/agent-eval-harness/"><img src="https://img.shields.io/badge/results-measured%2021%20Oct%202026-brightgreen.svg" alt="Measured results, 21 Oct 2026"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/agent-eval-harness/total?style=for-the-badge&color=22C55E&label=Total%20Downloads" alt="Total Downloads"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/stargazers"><img src="https://img.shields.io/github/stars/muhib-karim/agent-eval-harness?style=for-the-badge&color=FBBF24&label=Stars" alt="GitHub Stars"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/network/members"><img src="https://img.shields.io/github/forks/muhib-karim/agent-eval-harness?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
-  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=071222&labelColor=0B192E" alt="Buy Me a Coffee"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="docs/badge-coverage-gate.svg" alt="Coverage gate: CI fails under 95% branch coverage"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="docs/badge-release.svg" alt="Release"></a>
+  <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: MIT"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="docs/badge-python.svg" alt="Python 3.11 | 3.12 | 3.13 | 3.14"></a>
+  <a href="https://muhib-karim.github.io/agent-eval-harness/"><img src="docs/badge-results.svg" alt="Measured results, 21 Oct 2026"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="docs/badge-total-downloads.svg" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/stargazers"><img src="docs/badge-stars.svg" alt="GitHub Stars"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy Me a Coffee"></a>
 </p>
 
 # agent-eval-harness
