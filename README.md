@@ -24,7 +24,7 @@
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="License: MIT"></a>
   <a href="https://github.com/muhib-karim/agent-eval-harness/actions/workflows/ci.yml"><img src="docs/badge-python.svg" alt="Python 3.11 | 3.12 | 3.13 | 3.14"></a>
   <a href="https://muhib-karim.github.io/agent-eval-harness/"><img src="docs/badge-results.svg" alt="Measured results, 21 Oct 2026"></a>
-  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="docs/badge-total-downloads.svg" alt="Total Downloads"></a>
+  <a href="https://github.com/muhib-karim/agent-eval-harness/releases"><img src="https://badge-service.ai-dev-2024.workers.dev/muhib-karim/agent-eval-harness.svg" alt="Total Downloads"></a>
   <a href="https://github.com/muhib-karim/agent-eval-harness/stargazers"><img src="docs/badge-stars.svg" alt="GitHub Stars"></a>
   <a href="https://github.com/muhib-karim/agent-eval-harness/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy Me a Coffee"></a>
